@@ -2,7 +2,7 @@ import { expect } from "chai";
 import { network } from "hardhat";
 
 // Connect ethers to Hardhat's temporary local blockchain
-const { ethers } = await network.create();
+const { ethers, networkHelpers } = await network.create();
 
 describe("InvestorRegistry", function () {
   it("sets the supplied administrator as the owner", async function () {
@@ -401,6 +401,63 @@ it("rejects revocation by a non-owner", async function () {
       "OwnableUnauthorizedAccount"
     )
     .withArgs(attacker.address);
+});
+
+it("preserves the investor record after revocation", async function () {
+  const [admin, investor] = await ethers.getSigners();
+  const registry = await ethers.deployContract("InvestorRegistry", [admin.address]);
+  await registry.waitForDeployment();
+
+  const documentHash = ethers.sha256(
+    ethers.toUtf8Bytes("fictional investor document")
+  );
+  const documentCid = "bafybeifictionaldocumentcid123";
+
+  await registry.approveInvestor(investor.address, documentHash, documentCid);
+  const approvedRecord = await registry.getInvestorRecord(investor.address);
+
+  await registry.revokeInvestor(investor.address);
+  const revokedRecord = await registry.getInvestorRecord(investor.address);
+
+  // Revocation changes eligibility but preserves the previous document commitment.
+  expect(revokedRecord.eligible).to.equal(false);
+  expect(await registry.isEligible(investor.address)).to.equal(false);
+  expect(revokedRecord.documentHash).to.equal(documentHash);
+  expect(revokedRecord.documentCid).to.equal(documentCid);
+  expect(revokedRecord.approvedAt).to.equal(approvedRecord.approvedAt);
+});
+
+it("allows reapproval after revocation and replaces the previous record", async function () {
+  const [admin, investor] = await ethers.getSigners();
+  const registry = await ethers.deployContract("InvestorRegistry", [admin.address]);
+  await registry.waitForDeployment();
+
+  const originalHash = ethers.sha256(
+    ethers.toUtf8Bytes("fictional original investor document")
+  );
+  await registry.approveInvestor(
+    investor.address, originalHash, "bafybeifictional-original"
+  );
+  const originalRecord = await registry.getInvestorRecord(investor.address);
+  await registry.revokeInvestor(investor.address);
+
+  // Move blockchain time forward so the new approval timestamp is distinguishable.
+  await networkHelpers.time.increase(60);
+
+  const replacementHash = ethers.sha256(
+    ethers.toUtf8Bytes("fictional replacement investor document")
+  );
+  const replacementCid = "bafybeifictional-replacement";
+  await expect(registry.approveInvestor(investor.address, replacementHash, replacementCid))
+    .to.emit(registry, "InvestorApproved")
+    .withArgs(investor.address, replacementHash);
+
+  const newRecord = await registry.getInvestorRecord(investor.address);
+  expect(newRecord.eligible).to.equal(true);
+  expect(await registry.isEligible(investor.address)).to.equal(true);
+  expect(newRecord.documentHash).to.equal(replacementHash);
+  expect(newRecord.documentCid).to.equal(replacementCid);
+  expect(newRecord.approvedAt).to.be.greaterThan(originalRecord.approvedAt);
 });
 
 it("displays multiple investors and the current blockchain state", async function () {
