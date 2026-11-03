@@ -7,7 +7,9 @@
     "test": "hardhat test",
     "demo:node": "hardhat node",
     "demo:deploy": "hardhat --network localhost run scripts/deploy-demo.ts",
-    "demo:ui": "npm --prefix frontend run dev"
+    "demo:ui": "npm --prefix frontend run dev",
+    "demo:api": "node --env-file=.env server/start.mjs",
+    "test:upload": "node --experimental-strip-types --test server/*.test.mjs frontend/test/*.test.mjs"
   },
   "repository": {
     "type": "git",

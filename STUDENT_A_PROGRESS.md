@@ -196,16 +196,25 @@ combined repository.
 
 Student A is currently at:
 
-**Week 4 complete — direct MetaMask approval, revocation, and independent hash comparison verified locally**
+**Week 4 complete; Week 5 partially implemented — automatic Pinata upload and real CID approval added; encryption and retrieval/integrity verification remain**
 
 All 18 registry tests pass. The complete project suite passes with 31 tests.
-Hardhat build succeeds, but repository-wide TypeScript checking reports errors
-in unchanged frontend files and `test/SukukToken.ts`.
+Hardhat build, frontend build, and frontend-only TypeScript checking pass.
+Nine mocked upload/API tests pass. Repository-wide TypeScript checking still
+reports frontend/configuration mismatch and `test/SukukToken.ts` typing errors.
 
 Week 2 combined `main` verification and the remaining Week 3 checks are still
 pending. Completing Week 4 does not mark those milestones complete.
 
-The next Student A task is Week 5 IPFS integration for fictional encrypted documents.
+Resume here next session:
+1. Confirm the live approval outcome: user reported setup and demo steps done,
+   but eligibility, real CID, and transaction hash were not explicitly captured.
+2. Add browser-side document encryption and decide how the administrator safely
+   retains the decryption key. Current uploads are unencrypted fictional text.
+3. Retrieve the file from IPFS, decrypt it, and compare the original document's
+   SHA-256 hash with the on-chain hash.
+4. Modify the recovered document and demonstrate a hash mismatch.
+Do not mark Week 5 complete until these checks are verified.
 
 The token already calls the registry through `IInvestorRegistry`. This existing
 team functionality must be preserved and is not claimed as new Student A work.
@@ -292,9 +301,9 @@ Codex must report compatibility concerns before editing the token contract.
 - [x] Use fictional data only (verified for the demonstrated sample flow)
 - [x] Independently compare the fictional file's SHA-256 hash with the saved on-chain hash (user confirmed matching UI hash on 3 November 2026; independent `shasum -a 256 frontend/fictional-investor-a.txt` result: `bb56b9cb38935d30169e11620bed083a03ef9b3564c69e4810dfd86655d57cce`)
 
-The current frontend sends approvals directly through MetaMask, with no backend
-API. File bytes are processed locally; only the hash, placeholder CID and wallet
-approval record are stored on-chain. IPFS upload is not implemented.
+At Week 4 completion, approvals used MetaMask with a locally calculated hash
+and placeholder CID. Week 5 now replaces that placeholder with automatic
+Pinata uploads and a real returned CID, using a minimal server-side signing endpoint.
 
 Scope decision (3 November 2026): the user removed the backend KYC API and its
 integration tasks from the plan. Direct administrator approval through MetaMask
@@ -302,12 +311,27 @@ is the chosen prototype flow. API work was removed from scope, not completed.
 
 ### Week 5
 
+- [x] Implement automatic Pinata upload using short-lived signed upload URLs
+- [x] Calculate the original fictional document's SHA-256 hash in the browser
+- [x] Implement real CID and hash commitment through `approveInvestor`
+- [x] Display eligibility, document hash, CID, and approval transaction hash
+- [x] Document current privacy limitations and server setup in README
+- [ ] Capture explicit live Pinata/MetaMask approval verification (CID and transaction hash)
+- [ ] Encrypt the fictional document locally and define decryption-key handling
 - [ ] Upload a fictional encrypted document to IPFS
-- [ ] Store its CID
-- [ ] Calculate its SHA-256 hash
-- [ ] Commit the CID and hash on-chain
+- [ ] Retrieve, decrypt, and compare its original-content hash with the on-chain hash
 - [ ] Detect document modification through hash comparison
-- [ ] Document privacy limitations
+
+The current implementation uploads unencrypted fictional `.txt` files, up to
+100,000 bytes. The UI no longer accepts a placeholder or manually entered CID.
+A minimal local signing API is now authorized for Pinata; this does not add a
+backend KYC decision service. `PINATA_JWT` and `PINATA_GATEWAY` belong only in the
+ignored root `.env`; example files must contain empty values. Do not record
+secrets in this progress file.
+
+Run `npm run demo:api` in addition to the local blockchain and Vite UI.
+The API binds to loopback port 3001 and Vite proxies `/api`. It is intended for
+local use; public hosting requires server-side administrator authentication.
 
 ### Week 6
 
@@ -461,3 +485,24 @@ After completing verified Student A work, Codex must:
   the two existing ABI typing errors; no additional errors were reported.
 - Manual MetaMask revocation verification remains pending. This change adds no
   backend API or IPFS upload.
+
+
+### 3 November 2026 — pause after automatic Pinata integration
+
+- User confirmed Week 4 revocation preserves document details and independently
+  calculated SHA-256 matches the displayed record; Week 4 is complete.
+- Implemented the minimal Pinata signing endpoint in `server/`, upload/hash helpers
+  in `frontend/src/document-upload.ts`, and the approval UI integration. Added
+  `.env.example`, `demo:api`, `test:upload`, Vite proxy, and setup documentation.
+- Hashing, upload, MetaMask rejection, and blockchain failures have separate UI
+  handling. Removed the synthetic-data approval shortcut; token functionality
+  and Solidity contracts were preserved.
+- Validation: 9 upload/API tests passed with mocked Pinata responses; all 31
+  contract tests passed; Hardhat build and frontend build/type-check passed.
+  No live Pinata upload was independently verified by the assistant.
+- User reported configuring `.env` and completing the demo instructions. The
+  precise live result and transaction hash remain unconfirmed in this record.
+- No commit or push was performed by the assistant for this implementation.
+- User is stopping work. Resume from Current Position above; Week 5 remains
+  incomplete because encryption, retrieval verification, and modification
+  detection are outstanding. Earlier log entries describe historical states.
