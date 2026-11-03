@@ -98,22 +98,25 @@ app.innerHTML = `
       <input id="mint-amount" placeholder="100" />
       <button id="mint">Allocate</button>
       <hr />
-      <h2>Student A · Fictional KYC</h2>
+      <h2>Investor eligibility review</h2>
       <p class="muted">
-        Select a fictional text document. Only its SHA-256 hash is
-        recorded on-chain. IPFS upload will be added later.
+         Approve an investor wallet and record a fingerprint of the supporting
+         document. Use fictional documents only. Files are processed locally;
+         IPFS storage is not connected yet.
       </p>
 
-      <label for="kyc-wallet">Investor wallet</label>
+      <label for="kyc-wallet">Investor wallet address</label>
       <input id="kyc-wallet" placeholder="0x..." />
 
-      <label for="kyc-file">Fictional document (.txt)</label>
+      <label for="kyc-file">Supporting document (.txt)</label>
       <input id="kyc-file" type="file" accept=".txt,text/plain" />
 
-      <button id="approve-document">Approve with document</button>
+      <button id="approve-document">Approve investor</button>
+      <button id="revoke-investor" class="secondary">Revoke eligibility</button>
+      <p class="muted">Revocation uses the wallet address above and keeps its document record. No file is required.</p>
 
       <div class="kv" style="margin-top: 16px">
-        <div>Eligible</div><div id="kyc-eligible">—</div>
+        <div>Eligibility status</div><div id="kyc-eligible">—</div>
         <div>Document hash</div><div class="mono" id="kyc-hash">—</div>
         <div>Placeholder CID</div><div class="mono" id="kyc-cid">—</div>
         <div>Approved at</div><div id="kyc-approved-at">—</div>
@@ -261,15 +264,26 @@ async function send() {
 }
 
 async function approveInvestor() {
-  if (!provider) return;
-  const signer = await provider.getSigner();
-  const { registry } = getContracts(signer);
+  if (!provider || !account) {
+    setStatus("Connect MetaMask first.", "error");
+    return;
+  }
   const investor = $<HTMLInputElement>("approve-address").value.trim();
-  const hash = new TextEncoder().encode(`kyc:${investor}:${Date.now()}`);
-  const digest = await crypto.subtle.digest("SHA-256", hash);
-  const documentHash = `0x${Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+  if (!isAddress(investor) || investor.toLowerCase() === ZERO) {
+    setStatus("Enter a valid non-zero investor wallet.", "error");
+    return;
+  }
 
   try {
+    const signer = await provider.getSigner();
+    const { registry } = getContracts(signer);
+    if (await registry.isEligible(investor)) {
+      setStatus("This investor is already approved.", "error");
+      return;
+    }
+    const hash = new TextEncoder().encode(`kyc:${investor}:${Date.now()}`);
+    const digest = await crypto.subtle.digest("SHA-256", hash);
+    const documentHash = `0x${Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("")}`;
     const tx = await registry.approveInvestor(investor, documentHash, `cid-${investor.slice(2, 10)}`);
     await tx.wait();
     setStatus("Investor approved.", "ok");
@@ -279,6 +293,15 @@ async function approveInvestor() {
   }
 }
 
+
+async function displayInvestorRecord(registry: Contract, investor: string) {
+  const record = await registry.getInvestorRecord(investor);
+  $("kyc-eligible").textContent = record.eligible ? "Yes" : "No";
+  $("kyc-hash").textContent = String(record.documentHash);
+  $("kyc-cid").textContent = String(record.documentCid);
+  $("kyc-approved-at").textContent =
+    new Date(Number(record.approvedAt) * 1000).toLocaleString();
+}
 
 async function approveInvestorWithDocument() {
   if (!provider || !account) {
@@ -294,18 +317,9 @@ async function approveInvestorWithDocument() {
     return;
   }
 
-  if (!file || !file.name.toLowerCase().endsWith(".txt")) {
-    setStatus("Select a fictional .txt document.", "error");
-    return;
-  }
-
-  if (file.size === 0 || file.size > 100_000) {
-    setStatus("Choose a non-empty document up to 100 KB.", "error");
-    return;
-  }
-
   const button = $<HTMLButtonElement>("approve-document");
   button.disabled = true;
+  $<HTMLButtonElement>("revoke-investor").disabled = true;
 
   try {
     const signer = await provider.getSigner();
@@ -321,6 +335,16 @@ async function approveInvestorWithDocument() {
 
     if (await registry.isEligible(investor)) {
       setStatus("This investor is already approved.", "error");
+      return;
+    }
+
+    if (!file || !file.name.toLowerCase().endsWith(".txt")) {
+      setStatus("Select a fictional .txt document.", "error");
+      return;
+    }
+
+    if (file.size === 0 || file.size > 100_000) {
+      setStatus("Choose a non-empty document up to 100 KB.", "error");
       return;
     }
 
@@ -347,13 +371,7 @@ async function approveInvestorWithDocument() {
     setStatus("Waiting for approval confirmation...");
     await tx.wait();
 
-    const record = await registry.getInvestorRecord(investor);
-
-    $("kyc-eligible").textContent = record.eligible ? "Yes" : "No";
-    $("kyc-hash").textContent = String(record.documentHash);
-    $("kyc-cid").textContent = String(record.documentCid);
-    $("kyc-approved-at").textContent =
-      new Date(Number(record.approvedAt) * 1000).toLocaleString();
+    await displayInvestorRecord(registry, investor);
 
     await refresh();
     setStatus("Fictional document approval confirmed.", "ok");
@@ -364,6 +382,54 @@ async function approveInvestorWithDocument() {
     );
   } finally {
     button.disabled = false;
+    $<HTMLButtonElement>("revoke-investor").disabled = false;
+  }
+}
+
+async function revokeInvestorEligibility() {
+  if (!provider || !account) {
+    setStatus("Connect MetaMask first.", "error");
+    return;
+  }
+
+  const investor = $<HTMLInputElement>("kyc-wallet").value.trim();
+  if (!isAddress(investor) || investor.toLowerCase() === ZERO) {
+    setStatus("Enter a valid non-zero investor wallet.", "error");
+    return;
+  }
+
+  const button = $<HTMLButtonElement>("revoke-investor");
+  button.disabled = true;
+  $<HTMLButtonElement>("approve-document").disabled = true;
+
+  try {
+    const signer = await provider.getSigner();
+    const { registry } = getContracts(signer);
+    const owner = String(await registry.owner());
+    if (owner.toLowerCase() !== (await signer.getAddress()).toLowerCase()) {
+      setStatus("Connect the registry owner's wallet to revoke eligibility.", "error");
+      return;
+    }
+
+    if (!(await registry.isEligible(investor))) {
+      await displayInvestorRecord(registry, investor);
+      setStatus("This investor is already ineligible.", "error");
+      return;
+    }
+
+    setStatus("Confirm eligibility revocation in MetaMask.");
+    const tx = await registry.revokeInvestor(investor);
+    setStatus("Waiting for revocation confirmation...");
+    await tx.wait();
+
+    await displayInvestorRecord(registry, investor);
+    await refresh();
+    setStatus("Eligibility revoked. The document record has been preserved.", "ok");
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "Revocation failed.", "error");
+  } finally {
+    button.disabled = false;
+    $<HTMLButtonElement>("approve-document").disabled = false;
   }
 }
 
@@ -417,6 +483,10 @@ $("approve").addEventListener("click", () => {
 
 $("approve-document").addEventListener("click", () => {
   void approveInvestorWithDocument();
+});
+
+$("revoke-investor").addEventListener("click", () => {
+  void revokeInvestorEligibility();
 });
 
 $("mint").addEventListener("click", () => {

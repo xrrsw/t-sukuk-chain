@@ -1,6 +1,6 @@
 # Student A — Eligibility and Identity Integrity
 
-Last updated: 4 October 2026
+Last updated: 3 November 2026
 
 ## Instructions for Codex
 
@@ -115,7 +115,7 @@ variables are not confidential.
 | 1 | Specify registry functions, events and KYC boundaries | Registry specification and privacy rules | Complete |
 | 2 | Build and test `InvestorRegistry.sol` | Approval, revocation, reads, events and tests | Registry tests pass on feature branch; combined main verification pending |
 | 3 | Connect eligibility to token ownership rules | Only eligible wallets can receive and transfer tokens | Existing team integration identified; remaining review next |
-| 4 | Build fictional KYC application slice | API, hashing and admin approval interface | Not started |
+| 4 | Build fictional KYC application slice | Browser hashing and direct MetaMask approval interface | Document approval demonstrated; independent hash comparison pending |
 | 5 | Add IPFS integration | Fictional encrypted upload and hash/CID commitment | Not started |
 | 6 | Deploy registry to Sepolia | Deployment, transactions and event evidence | Not started |
 | 7 | Perform security and cost evaluation | Authorization, privacy, integrity, gas and storage results | Not started |
@@ -143,6 +143,9 @@ variables are not confidential.
 - [x] Verified all 18 registry tests on `feature/token-eligibility-integration`
 - [x] Tested record preservation after revocation
 - [x] Tested reapproval with replacement document details and a newer timestamp
+- [x] Added a fictional document approval section to the existing team frontend
+- [x] Calculated a selected fictional file's SHA-256 hash in the browser
+- [x] Demonstrated owner approval and displayed the saved investor record (user-confirmed, 3 November 2026)
 
 Previously reported team milestone: current team work was merged into `main`.
 This session did not verify that merge or perform a merge.
@@ -193,15 +196,16 @@ combined repository.
 
 Student A is currently at:
 
-**Week 2 registry behavior verified on the feature branch — final combined main verification pending**
+**Week 4 complete — direct MetaMask approval, revocation, and independent hash comparison verified locally**
 
 All 18 registry tests pass. The complete project suite passes with 31 tests.
 Hardhat build succeeds, but repository-wide TypeScript checking reports errors
 in unchanged frontend files and `test/SukukToken.ts`.
 
-After verification, the next milestone is:
+Week 2 combined `main` verification and the remaining Week 3 checks are still
+pending. Completing Week 4 does not mark those milestones complete.
 
-**Week 3 — review and finish verifying the existing team token eligibility integration**
+The next Student A task is Week 5 IPFS integration for fictional encrypted documents.
 
 The token already calls the registry through `IInvestorRegistry`. This existing
 team functionality must be preserved and is not claimed as new Student A work.
@@ -280,11 +284,21 @@ Codex must report compatibility concerns before editing the token contract.
 
 ### Week 4
 
-- [ ] Define fictional KYC API
-- [ ] Generate SHA-256 hashes off-chain
-- [ ] Build administrator approval screen
-- [ ] Connect the API to registry transactions
-- [ ] Use fictional data only
+- [x] Generate SHA-256 hashes off-chain
+- [x] Build administrator approval screen
+- [x] Connect the approval screen directly to registry transactions through MetaMask
+- [x] Add a frontend revocation control using the existing registry function (build verified)
+- [x] Demonstrate frontend revocation through MetaMask and confirm eligibility becomes `No` while document details remain (user confirmed 3 November 2026: hash, CID, and approval time unchanged)
+- [x] Use fictional data only (verified for the demonstrated sample flow)
+- [x] Independently compare the fictional file's SHA-256 hash with the saved on-chain hash (user confirmed matching UI hash on 3 November 2026; independent `shasum -a 256 frontend/fictional-investor-a.txt` result: `bb56b9cb38935d30169e11620bed083a03ef9b3564c69e4810dfd86655d57cce`)
+
+The current frontend sends approvals directly through MetaMask, with no backend
+API. File bytes are processed locally; only the hash, placeholder CID and wallet
+approval record are stored on-chain. IPFS upload is not implemented.
+
+Scope decision (3 November 2026): the user removed the backend KYC API and its
+integration tasks from the plan. Direct administrator approval through MetaMask
+is the chosen prototype flow. API work was removed from scope, not completed.
 
 ### Week 5
 
@@ -403,3 +417,47 @@ After completing verified Student A work, Codex must:
 - Recorded the existing team token integration without claiming teammate work.
 - Kept installation and combined `main` verification pending, along with
   unresolved TypeScript errors and the remaining Week 3 checks.
+
+### 3 November 2026 — local fictional document approval demonstrated
+
+- Reviewed `feature/token-eligibility-integration`; the fictional document UI
+  and sample were committed as `15ddb9e`.
+- Verification commands: `./node_modules/.bin/hardhat test` passed all 31 tests
+  (18 registry tests included); `npm --prefix frontend run build` passed.
+- `./node_modules/.bin/tsc --noEmit -p frontend/tsconfig.json` reported two
+  existing ABI typing errors caused by `abi: unknown[]` in `frontend/src/main.ts`.
+- User ran `npm run demo:node`, `npm run demo:deploy`, and `npm run demo:ui`,
+  connected the local issuer wallet, and selected `frontend/fictional-investor-a.txt`.
+- User confirmed the document approval flow displayed eligibility `Yes`,
+  document hash `0xbb56b9cb38935d30169e11620bed083a03ef9b3564c69e4810dfd86655d57cce`,
+  placeholder CID `fictional-cid-demo-a`, and approval time
+  `03/11/2026, 8:11:49 PM` as shown in the browser.
+- This is user-reported manual demonstration evidence; an independent comparison
+  of the file hash against the saved record remains pending. No approval
+  transaction hash was captured here.
+- Week 4 is partially complete. The KYC API and API integration remain pending;
+  real IPFS upload belongs to Week 5. A transfer to the newly approved wallet
+  was explained but was not confirmed during this demonstration.
+
+### 3 November 2026 — API removed from scope
+
+- At the user's request, removed the KYC API and API integration from the active
+  Week 4 checklist and deliverable.
+- Retained the demonstrated browser hashing and direct MetaMask registry approval
+  flow. No application backend is planned for this prototype.
+- Independent hash comparison remains the next verification task; IPFS storage
+  remains planned for Week 5. Earlier log entries describe the previous scope.
+
+### 3 November 2026 — frontend revocation control
+
+- Added Revoke eligibility to Investor eligibility review, using the wallet
+  input without requiring a file. The handler validates the address and registry
+  owner, checks eligibility, waits for the signed transaction, and rereads the
+  saved record. Approval and revocation buttons are disabled during either action.
+- Shared the saved-record display between approval and revocation. Existing
+  Solidity contracts and teammate token functionality were not changed.
+- `npm --prefix frontend run build` passed; `git diff --check` passed.
+- `./node_modules/.bin/tsc --noEmit -p frontend/tsconfig.json` still reports
+  the two existing ABI typing errors; no additional errors were reported.
+- Manual MetaMask revocation verification remains pending. This change adds no
+  backend API or IPFS upload.
