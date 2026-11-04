@@ -54,3 +54,47 @@ After setting the variable, you can run the deployment with the Sepolia network:
 ```shell
 npx hardhat ignition deploy --network sepolia ignition/modules/Counter.ts
 ```
+
+## Automatic fictional-document approval (Pinata)
+
+Use Node 22.18+ or Node 24. Copy `.env.example` to `.env` in the repository root,
+then set `PINATA_JWT` to your Pinata API JWT and `PINATA_GATEWAY` to your gateway
+hostname (for example, your dedicated `*.mypinata.cloud` hostname). Both are
+server-only settings. Never use `VITE_` prefixes or commit credentials. `.env`
+is already ignored by Git. The JWT needs permission to create signed uploads.
+
+Run these from the repository root:
+
+1. `npm run demo:node` — leave running.
+2. In a second terminal, `npm run demo:deploy` — wait for completion.
+3. `npm run demo:api` — leave running; loads the root `.env`.
+4. In another terminal, `npm run demo:ui` — open http://localhost:5173.
+
+Connect the issuer wallet. Under Investor eligibility review, enter an
+unapproved wallet, select a non-empty fictional `.txt` file (maximum 100,000
+bytes), confirm it contains fictional data only, and click Approve investor.
+The browser hashes the original bytes, requests a signed URL, uploads directly
+to public IPFS, then asks MetaMask to approve the hash and returned CID on-chain.
+The UI shows eligibility, hash, CID, approval time, and transaction hash.
+No manual CID input or placeholder is used in this approval workflow.
+
+The API binds to loopback port 3001; Vite proxies `/api`. It accepts only the
+local UI origins, limits requests, and asks Pinata for text-only upload URLs
+that expire after 60 seconds with a 100 KB size cap. This is a local prototype,
+not an authenticated public service: add server-side administrator authentication
+before hosting it or exposing the endpoint. `PINATA_GATEWAY` is validated only
+on the server and reserved for retrieval; uploading uses Pinata's upload API.
+
+Files in this flow are **not encrypted** and are publicly retrievable by CID.
+Use fictional content only. An upload may remain pinned even if MetaMask is
+rejected or the blockchain transaction fails. Check the displayed transaction
+hash before retrying after a confirmation failure; manage unused pins in Pinata.
+Transaction hashes are displayed for the current session, not stored in the registry.
+
+Verification: `npm run test:upload`, `npm --prefix frontend run build`,
+`./node_modules/.bin/tsc --noEmit -p frontend/tsconfig.json`, and `npm test`.
+Upload tests use mocked Pinata responses; complete a live approval with your own
+credentials, compare `shasum -a 256 frontend/fictional-investor-a.txt` with the UI,
+and verify the real CID in Pinata. Test a rejected MetaMask prompt as well.
+
+API reference: https://docs.pinata.cloud/api-reference/endpoint/create-signed-upload-url

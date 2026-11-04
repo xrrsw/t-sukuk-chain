@@ -109,6 +109,11 @@ label {
   font-size: 0.86rem;
 }
 
+input[type="checkbox"] {
+  width: auto;
+  margin: 0 6px 0 0;
+}
+
 .kv {
   display: grid;
   grid-template-columns: 140px 1fr;
