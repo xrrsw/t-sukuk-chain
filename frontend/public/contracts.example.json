@@ -1,0 +1,17 @@
+{
+  "chainId": 31337,
+  "rpcUrl": "http://127.0.0.1:8545",
+  "deployedAt": "",
+  "issuer": "",
+  "investor1": "",
+  "investor2": "",
+  "outsider": "",
+  "registry": {
+    "address": "0x0000000000000000000000000000000000000000",
+    "abi": []
+  },
+  "token": {
+    "address": "0x0000000000000000000000000000000000000000",
+    "abi": []
+  }
+}

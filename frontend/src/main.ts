@@ -8,14 +8,12 @@ import {
 } from "ethers";
 
 import { hashDocument, uploadDocument, approvalError } from "./document-upload.js";
-import deployed from "./contracts.json";
 import "./style.css";
-
-
 
 type Deployed = {
   chainId: number;
   rpcUrl: string;
+  deployedAt?: string;
   issuer: string;
   investor1: string;
   investor2: string;
@@ -23,8 +21,6 @@ type Deployed = {
   registry: { address: string; abi: InterfaceAbi };
   token: { address: string; abi: InterfaceAbi };
 };
-
-const contracts = deployed as Deployed;
 
 type EthereumProvider = {
   request: (args: { method: string; params?: unknown }) => Promise<unknown>;
@@ -37,22 +33,37 @@ if (!app) {
 }
 
 const ZERO = "0x0000000000000000000000000000000000000000";
-const HEX_CHAIN_ID = `0x${contracts.chainId.toString(16)}`;
 
+const emptyDeployment = (): Deployed => ({
+  chainId: 31337,
+  rpcUrl: "http://127.0.0.1:8545",
+  deployedAt: "",
+  issuer: "",
+  investor1: "",
+  investor2: "",
+  outsider: "",
+  registry: { address: ZERO, abi: [] },
+  token: { address: ZERO, abi: [] },
+});
+
+let contracts: Deployed = emptyDeployment();
 let provider: BrowserProvider | undefined;
 let account = "";
+
+function chainIdHex() {
+  return `0x${contracts.chainId.toString(16)}`;
+}
 
 app.innerHTML = `
   <div class="shell">
     <header>
       <div>
-        <p class="eyebrow">Student B · Issuance and ownership</p>
         <h1>T-Sukuk portfolio</h1>
         <p class="muted">Connect MetaMask, view your sukuk balance, and transfer only to eligible investors.</p>
       </div>
       <div>
-        <button id="connect">Connect MetaMask</button>
-        <button id="watch" class="secondary">Add token to MetaMask</button>
+        <button id="connect" type="button">Connect MetaMask</button>
+        <button id="watch" type="button" class="secondary">Add token to MetaMask</button>
       </div>
     </header>
 
@@ -60,8 +71,9 @@ app.innerHTML = `
       <span class="pill" id="network-pill">Network not connected</span>
       <div class="kv" style="margin-top: 16px">
         <div>Connected</div><div class="mono" id="account">—</div>
-        <div>Token</div><div class="mono" id="token-address">${contracts.token.address}</div>
-        <div>Registry</div><div class="mono" id="registry-address">${contracts.registry.address}</div>
+        <div>Token</div><div class="mono" id="token-address">—</div>
+        <div>Registry</div><div class="mono" id="registry-address">—</div>
+        <div>Deployed</div><div class="mono" id="deployed-at">Loading…</div>
       </div>
     </div>
 
@@ -128,10 +140,10 @@ app.innerHTML = `
     <section class="card">
       <h2>Demo wallets</h2>
       <div class="kv">
-        <div>Issuer</div><div class="mono">${contracts.issuer || "Run deploy-demo first"}</div>
-        <div>Investor 1</div><div class="mono">${contracts.investor1 || "—"}</div>
-        <div>Investor 2</div><div class="mono">${contracts.investor2 || "—"}</div>
-        <div>Outsider</div><div class="mono">${contracts.outsider || "—"}</div>
+        <div>Issuer</div><div class="mono" id="demo-issuer">—</div>
+        <div>Investor 1</div><div class="mono" id="demo-investor1">—</div>
+        <div>Investor 2</div><div class="mono" id="demo-investor2">—</div>
+        <div>Outsider</div><div class="mono" id="demo-outsider">—</div>
       </div>
     </section>
 
@@ -162,6 +174,35 @@ function contractsReady() {
   return Boolean(contracts.token.abi.length && contracts.token.address !== ZERO);
 }
 
+function applyDeployment(next: Deployed) {
+  contracts = next;
+  $("token-address").textContent = next.token.address || "—";
+  $("registry-address").textContent = next.registry.address || "—";
+  $("deployed-at").textContent = next.deployedAt || "unknown";
+  $("demo-issuer").textContent = next.issuer || "Run deploy-demo first";
+  $("demo-investor1").textContent = next.investor1 || "—";
+  $("demo-investor2").textContent = next.investor2 || "—";
+  $("demo-outsider").textContent = next.outsider || "—";
+}
+
+async function loadDeployment() {
+  try {
+    const response = await fetch(`/contracts.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    applyDeployment((await response.json()) as Deployed);
+    if (!contractsReady()) {
+      setStatus("No deployment found. From the repo root run npm run demo:node, then npm run demo:deploy.", "error");
+      return;
+    }
+    setStatus(`Loaded deployment from ${contracts.deployedAt || "contracts.json"}.`, "ok");
+  } catch {
+    applyDeployment(emptyDeployment());
+    setStatus("Could not load /contracts.json. Run npm run demo:deploy, then refresh.", "error");
+  }
+}
+
 function getContracts(signerOrProvider: BrowserProvider | Awaited<ReturnType<BrowserProvider["getSigner"]>>) {
   return {
     token: new Contract(contracts.token.address, contracts.token.abi, signerOrProvider),
@@ -170,22 +211,23 @@ function getContracts(signerOrProvider: BrowserProvider | Awaited<ReturnType<Bro
 }
 
 async function ensureChain(eth: EthereumProvider) {
+  const expected = chainIdHex();
   const current = await eth.request({ method: "eth_chainId" });
-  if (String(current).toLowerCase() === HEX_CHAIN_ID.toLowerCase()) {
+  if (String(current).toLowerCase() === expected.toLowerCase()) {
     return;
   }
 
   try {
     await eth.request({
       method: "wallet_switchEthereumChain",
-      params: [{ chainId: HEX_CHAIN_ID }],
+      params: [{ chainId: expected }],
     });
   } catch {
     await eth.request({
       method: "wallet_addEthereumChain",
       params: [
         {
-          chainId: HEX_CHAIN_ID,
+          chainId: expected,
           chainName: "Hardhat Local",
           nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
           rpcUrls: [contracts.rpcUrl],
@@ -344,7 +386,7 @@ async function approveInvestorWithDocument() {
     $("kyc-cid").textContent = documentCid;
     stage = "blockchain";
     // A wallet/network change during upload must not submit through a stale signer.
-    if ((await provider.send("eth_chainId", [])) !== HEX_CHAIN_ID ||
+    if ((await provider.send("eth_chainId", [])) !== chainIdHex() ||
         String((await provider.send("eth_accounts", []))[0]).toLowerCase() !== signerAddress.toLowerCase()) {
       throw new Error("Wallet changed during upload");
     }
@@ -493,6 +535,4 @@ eth?.on("accountsChanged", (accounts) => {
   void refresh();
 });
 
-if (!contractsReady()) {
-  setStatus("No deployment found. From the repo root run npm run demo:node, then npm run demo:deploy.", "error");
-}
+void loadDeployment();
