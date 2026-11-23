@@ -71,6 +71,10 @@ h1 {
   gap: 16px;
 }
 
+.grid[hidden] {
+  display: none;
+}
+
 button {
   background: var(--gold);
   color: #1b1408;
