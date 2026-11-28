@@ -11,6 +11,15 @@ import {IInvestorRegistry} from "../interfaces/IInvestorRegistry.sol";
  */
 contract SukukToken is ERC20, Ownable {
     IInvestorRegistry public immutable registry;
+    address public lifecycleContract;
+
+    //Historical balances used for profit distribution snapshots
+    struct Checkpoint {
+        uint256 blockNumber;
+        uint256 value;
+    }
+    mapping (address => Checkpoint[]) private _balanceHistory;
+    Checkpoint[] private _supplyHistory;
 
     string public sukukId;
     string public description;
@@ -25,8 +34,16 @@ contract SukukToken is ERC20, Ownable {
     error SenderNotEligible(address account);
     error RecipientNotEligible(address account);
     error IssuanceCapExceeded(uint256 cap, uint256 attempted);
+    error LifecycleAlreadyConfigured();
+    error InvalidLifecycleAddress();
+    error UnauthorizedLifecycle();
+    error TokenNotMatured();
+    error ZeroRedemptionAmount();
+    error TokenAlreadyMatured();
 
     event TokensAllocated(address indexed investor, uint256 amount);
+    event LifecycleConfigured(address indexed lifecycle);
+    event TokensRedeemed(address indexed investor, uint256 amount);
 
     struct IssuanceMetadata {
         string name;
@@ -72,6 +89,10 @@ contract SukukToken is ERC20, Ownable {
     }
 
     function allocate(address investor, uint256 amount) external onlyOwner {
+        if (block.timestamp >= maturityAt) {
+            revert TokenAlreadyMatured();
+        }
+        
         uint256 attempted = totalSupply() + amount;
         if (attempted > issuanceCap) {
             revert IssuanceCapExceeded(issuanceCap, attempted);
@@ -79,6 +100,40 @@ contract SukukToken is ERC20, Ownable {
 
         _mint(investor, amount);
         emit TokensAllocated(investor, amount);
+    }
+
+    /// @notice Assigns the lifecycle contract once.
+    function setLifecycleContract(address lifecycle) external onlyOwner {
+        if (lifecycleContract != address(0)) {
+            revert LifecycleAlreadyConfigured();
+        }
+
+        if (lifecycle == address(0) || lifecycle.code.length == 0) {
+            revert InvalidLifecycleAddress();
+        }
+
+        lifecycleContract = lifecycle;
+        emit LifecycleConfigured(lifecycle);
+    }
+
+    /// @notice Burns approved tokens at or after maturity.
+    function redeemBurn(address investor, uint256 amount) external {
+        if (msg.sender != lifecycleContract) {
+            revert UnauthorizedLifecycle();
+        }
+
+        if (block.timestamp < maturityAt) {
+            revert TokenNotMatured();
+        }
+
+        if (amount == 0) {
+            revert ZeroRedemptionAmount();
+        }
+
+        _spendAllowance(investor, msg.sender, amount);
+        _burn(investor, amount);
+        
+        emit TokensRedeemed(investor, amount);
     }
 
     function getIssuanceMetadata() external view returns (IssuanceMetadata memory) {
@@ -96,6 +151,50 @@ contract SukukToken is ERC20, Ownable {
         });
     }
 
+    /// @notice Returns on account's balance at a completed block
+    function balanceOfAt(address account, uint256 blockNumber) external view returns (uint256) {
+        require(blockNumber < block.number, "Block not completed");
+        return _lookupCheckpoint(_balanceHistory[account], blockNumber);
+    }
+
+    /// @notice Returns the total supply at a completed block
+    function totalSupplyAt(uint256 blockNumber) external view returns (uint256) {
+        require(blockNumber < block.number, "Block not completed");
+        return _lookupCheckpoint(_supplyHistory, blockNumber);
+    }
+
+    function _writeCheckpoint(Checkpoint[] storage history, uint256 value) private {
+        uint256 length = history.length;
+
+        // Store the final value if multiple changes occur in one block
+        if (length>0 && history[length-1].blockNumber==block.number) {
+            history[length-1].value = value;
+        }
+        else {
+            history.push(Checkpoint({
+                blockNumber: block.number,
+                value: value
+            }));
+        }
+    }
+
+    function _lookupCheckpoint(Checkpoint[] storage history, uint256 blockNumber) private view returns (uint256) {
+        uint256 low = 0;
+        uint256 high = history.length;
+
+        while (low < high) {
+            uint256 mid = low + (high-low)/2;
+
+            if (history[mid].blockNumber <= blockNumber){
+                low = mid+1;
+            } else {
+                high = mid;
+            }
+        }
+
+        return low==0 ? 0 : history[low-1].value;
+    }
+
     function _update(address from, address to, uint256 value) internal override {
         if (from != address(0) && !registry.isEligible(from)) {
             revert SenderNotEligible(from);
@@ -104,5 +203,17 @@ contract SukukToken is ERC20, Ownable {
             revert RecipientNotEligible(to);
         }
         super._update(from, to, value);
+
+        if (from != address(0)) {
+            _writeCheckpoint(_balanceHistory[from], balanceOf(from));
+        }
+
+        if (to != address(0) && to != from){
+            _writeCheckpoint(_balanceHistory[to], balanceOf(to));
+        }
+
+        if (from == address(0) || to == address(0)) {
+            _writeCheckpoint(_supplyHistory, totalSupply());
+        }
     }
 }
