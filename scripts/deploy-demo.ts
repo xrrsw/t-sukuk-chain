@@ -42,6 +42,9 @@ const ONE_TOKEN = 10n ** 18n;
 const ISSUANCE_CAP = 1_000_000n * ONE_TOKEN;
 const DOC_CID = "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi";
 
+// Test ETH value per whole TSUK token
+const FACE_VALUE = ethers.parseEther("0.001");
+
 const [issuer, investor1, investor2, outsider] = await ethers.getSigners();
 const maturityAt = BigInt(Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60);
 
@@ -58,11 +61,16 @@ const token = await ethers.deployContract("SukukToken", [
   issuer.address,
   "TSUK-2026-01",
   "Tokenized sukuk prototype",
-  1000n,
+  FACE_VALUE,
   maturityAt,
   ISSUANCE_CAP,
 ]);
 await token.waitForDeployment();
+
+const lifecycle = await ethers.deployContract("SukukLifecycle", [await token.getAddress(),]);
+await lifecycle.waitForDeployment();
+
+await(await token.setLifecycleContract(await lifecycle.getAddress())).wait();
 
 await (await registry.approveInvestor(investor1.address, ethers.id("investor-1"), DOC_CID)).wait();
 await (await registry.approveInvestor(investor2.address, ethers.id("investor-2"), DOC_CID)).wait();
@@ -84,6 +92,10 @@ const payload = {
   token: {
     address: await token.getAddress(),
     abi: JSON.parse(token.interface.formatJson()),
+  },
+  lifecycle: {
+    address: await lifecycle.getAddress(),
+    abi: JSON.parse(lifecycle.interface.formatJson()),
   },
 };
 
@@ -107,3 +119,4 @@ console.log("Investor 2 (eligible, 0 TSUK):", payload.investor2);
 console.log("Outsider (not eligible):", payload.outsider);
 console.log("Deployed at:", payload.deployedAt);
 console.log("Wrote frontend/public/contracts.json");
+console.log("Deployed SukukLifecycle:", payload.lifecycle.address);
