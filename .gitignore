@@ -41,3 +41,12 @@ frontend/src/contracts.json
 .claude
 AGENTS.md
 CLAUDE.md
+
+# Dependencies in nested projects
+**/node_modules/
+
+# Local oracle deployment and generated output
+sukuk-oracle/local-deployment.json
+sukuk-oracle/simulation.log
+**/.cre_build_tmp.js
+sukuk-oracle/secrets.yaml
