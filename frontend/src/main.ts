@@ -11,7 +11,6 @@ import {
 import { hashDocument, uploadDocument, approvalError } from "./document-upload.js";
 import { SEPOLIA_CHAIN_ID, sepoliaRegistry } from "./sepolia.js";
 import "./style.css";
-import { error } from "console";
 
 type Deployed = {
   chainId: number;
