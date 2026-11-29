@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { handleDistributionRequest } from "./distributions.mjs";
 
 const origins = new Set(['http://localhost:5173', 'http://127.0.0.1:5173']);
 const hosts = new Set(['localhost:5173', '127.0.0.1:5173', '127.0.0.1:3001', 'localhost:3001']);
@@ -11,6 +12,7 @@ export function createUploadServer({ env = process.env, fetchImpl = fetch } = {}
       res.end(JSON.stringify(body));
     };
     if (!hosts.has(req.headers.host)) return json(403, { error: 'Local access only.' });
+    if (handleDistributionRequest(req, res)) return;
     // This prototype is loopback-only, with strict browser origin checking, not a public API.
     if (req.method !== 'POST' || req.url !== '/api/pinata/upload-url') return json(404, { error: 'Not found.' });
     if (!origins.has(req.headers.origin) || req.headers['content-type'] !== 'application/json') {
