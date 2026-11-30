@@ -5,10 +5,19 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {SukukToken} from "../token/SukukToken.sol";
+import {SukukOracleReceiver} from "./SukukOracleReceiver.sol";
 
 /// @notice Profit distribution prototype using test ETH
 contract SukukLifecycle is Ownable, ReentrancyGuard {
     SukukToken public immutable token;
+    SukukOracleReceiver public oracleReceiver;
+    
+    error InvalidOracleReceiver();
+    error OracleAlreadyConfigured();
+    error OracleReportMissing();
+    error OracleProfitMismatch(uint256 reported, uint256 supplied);
+
+event OracleReceiverConfigured(address indexed receiver);
 
     // Funds reserved exclusively for principal redemption.
     uint256 public principalReserve;
@@ -78,6 +87,27 @@ contract SukukLifecycle is Ownable, ReentrancyGuard {
         return SukukToken(tokenAddress).owner();
     }
 
+    /// @notice Permanently enables oracle checks for new distributions.
+    /// @dev Issuer must verify the receiver's forwarder and workflow identity.
+    function configureOracleReceiver(address receiverAddress) external onlyOwner {
+        if (address(oracleReceiver) != address(0)) {
+            revert OracleAlreadyConfigured();
+        }
+
+        if (receiverAddress.code.length == 0) {
+            revert InvalidOracleReceiver();
+        }
+
+        SukukOracleReceiver candidate = SukukOracleReceiver(receiverAddress);
+
+        if (candidate.expectedSukukId() != keccak256(bytes(token.sukukId()))) {
+            revert InvalidOracleReceiver();
+        }
+
+        oracleReceiver = candidate;
+        emit OracleReceiverConfigured(receiverAddress);
+    }
+
     /// @notice Creates a fully funded distribution.
     /// @dev Ownership is measured at the previous completed block.
     function createDistribution(bytes32 periodId) external payable onlyOwner nonReentrant {
@@ -86,6 +116,20 @@ contract SukukLifecycle is Ownable, ReentrancyGuard {
         if (msg.value == 0) revert ZeroProfit();
         if (block.timestamp >= token.maturityAt()) {
             revert TokenAlreadyMatured();
+        }
+
+        // Once configured, every new distribution requires an oracle report.
+        // Reports remain stored; periodUsed prevents funding the same period twice.
+        if (address(oracleReceiver) != address(0)) {
+            (uint256 reportedProfit, , bool received) = oracleReceiver.reports(periodId);
+
+            if (!received) {
+                revert OracleReportMissing();
+            }
+
+            if (msg.value != reportedProfit) {
+                revert OracleProfitMismatch(reportedProfit, msg.value);
+            }
         }
 
         uint256 snapshotBlock = block.number - 1;
