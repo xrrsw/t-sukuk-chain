@@ -47,6 +47,9 @@ if ((await receiver.forwarder()).toLowerCase() !== deployment.forwarder.toLowerC
     throw new Error("Receiver configuration does not match.");
 }
 
+// Local Hardhat only: mine a block to refresh the chain timestamp.
+await ethers.provider.send("evm_mine", []);
+
 const block = await ethers.provider.getBlock("latest");
 if (!block || observedAt > BigInt(block.timestamp) || BigInt(block.timestamp) - observedAt > 3600n) {
     throw new Error("Refresh the local timestamp and rerun simulation.");
