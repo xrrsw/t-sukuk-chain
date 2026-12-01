@@ -12,7 +12,7 @@ export const sepoliaRegistry = {
 };
 
 export const sepoliaToken = {
-  address: "0xc1a4AE15E31702b6B2bf1FD42B0A763AD2a9C8b3",
+  address: "0x75c9c79D3243eeb17046ce7D9A195ea88fFC3D67",
   abi: [
     "function owner() view returns (address)",
     "function name() view returns (string)",
