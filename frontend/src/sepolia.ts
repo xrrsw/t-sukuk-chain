@@ -10,3 +10,18 @@ export const sepoliaRegistry = {
     "function revokeInvestor(address investor)",
   ],
 };
+
+export const sepoliaToken = {
+  address: "0xc1a4AE15E31702b6B2bf1FD42B0A763AD2a9C8b3",
+  abi: [
+    "function owner() view returns (address)",
+    "function name() view returns (string)",
+    "function symbol() view returns (string)",
+    "function sukukId() view returns (string)",
+    "function balanceOf(address account) view returns (uint256)",
+    "function totalSupply() view returns (uint256)",
+    "function issuanceCap() view returns (uint256)",
+    "function allocate(address investor, uint256 amount)",
+    "function transfer(address to, uint256 amount) returns (bool)",
+  ],
+};

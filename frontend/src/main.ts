@@ -8,7 +8,7 @@ import {
 } from "ethers";
 
 import { hashDocument, uploadDocument, approvalError } from "./document-upload.js";
-import { SEPOLIA_CHAIN_ID, sepoliaRegistry } from "./sepolia.js";
+import { SEPOLIA_CHAIN_ID, sepoliaRegistry, sepoliaToken } from "./sepolia.js";
 import "./style.css";
 
 type Deployed = {
@@ -57,7 +57,7 @@ app.innerHTML = `
     <header>
       <div>
         <h1>T-Sukuk portfolio</h1>
-        <p class="muted">Select Sepolia for the investor registry or Hardhat Local for the token demo.</p>
+        <p class="muted">Select Sepolia or Hardhat Local in MetaMask.</p>
       </div>
       <div>
         <button id="connect" type="button">Connect MetaMask</button>
@@ -185,9 +185,9 @@ function applyDeployment(next: Deployed) {
   $("token-address").textContent = tokenReady() ? next.token.address : "—";
   $("registry-address").textContent = next.registry.address === ZERO ? "—" : next.registry.address;
   $("deployed-at").textContent = next.deployedAt || "—";
-  $("token-grid").hidden = sepolia;
+  $("token-grid").hidden = !tokenReady();
   $("demo-wallets").hidden = sepolia;
-  $<HTMLButtonElement>("watch").hidden = sepolia;
+  $<HTMLButtonElement>("watch").hidden = !tokenReady();
   $("demo-issuer").textContent = next.issuer || "Run deploy-demo first";
   $("demo-investor1").textContent = next.investor1 || "—";
   $("demo-investor2").textContent = next.investor2 || "—";
@@ -244,7 +244,8 @@ async function refresh() {
 
   if (!tokenReady()) return;
   const token = getToken(provider);
-  const [name, symbol, sukukId, rawBalance, totalSupply, cap] = await Promise.all([
+  const [tokenOwner, name, symbol, sukukId, rawBalance, totalSupply, cap] = await Promise.all([
+    token.owner(),
     token.name(),
     token.symbol(),
     token.sukukId(),
@@ -259,7 +260,7 @@ async function refresh() {
   $("sukuk-id").textContent = String(sukukId);
   $("balance").textContent = `${formatUnits(rawBalance, 18)} ${symbol}`;
   $("supply").textContent = `${formatUnits(totalSupply, 18)} / ${formatUnits(cap, 18)}`;
-  $("issuer-card").hidden = account.toLowerCase() !== contracts.issuer.toLowerCase();
+  $("issuer-card").hidden = account.toLowerCase() !== String(tokenOwner).toLowerCase();
 }
 
 async function connect(requestAccess = false) {
@@ -295,7 +296,7 @@ async function connect(requestAccess = false) {
 
     const sepolia = chainId === SEPOLIA_CHAIN_ID;
     const deployment = sepolia
-      ? { ...emptyDeployment(), chainId, rpcUrl: "", registry: sepoliaRegistry }
+      ? { ...emptyDeployment(), chainId, rpcUrl: "", registry: sepoliaRegistry, token: sepoliaToken }
       : await loadLocalDeployment();
     if (connection !== connectionId) return;
     applyDeployment(deployment);
@@ -328,7 +329,7 @@ async function connect(requestAccess = false) {
 
 async function send() {
   if (!provider || !account || !tokenReady()) {
-    setStatus("Connect MetaMask to the Hardhat Local token deployment first.", "error");
+    setStatus("Connect MetaMask to Sepolia or Hardhat Local first.", "error");
     return;
   }
 
