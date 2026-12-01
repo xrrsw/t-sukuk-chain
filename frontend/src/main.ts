@@ -4,6 +4,7 @@ import {
   formatUnits,
   parseUnits,
   isAddress,
+  id,
   type InterfaceAbi,
 } from "ethers";
 
@@ -21,6 +22,7 @@ type Deployed = {
   outsider: string;
   registry: { address: string; abi: InterfaceAbi };
   token: { address: string; abi: InterfaceAbi };
+  lifecycle?: { address: string; abi: InterfaceAbi };
 };
 
 type EthereumProvider = {
@@ -64,6 +66,8 @@ app.innerHTML = `
         <button id="watch" type="button" class="secondary">Add token to MetaMask</button>
       </div>
     </header>
+
+    <p class="status" id="status"></p>
 
     <div class="card">
       <span class="pill" id="network-pill">Network not connected</span>
@@ -142,6 +146,75 @@ app.innerHTML = `
       </div>
     </section>
 
+    <section class="card" id="lifecycle-card" hidden>
+      <h2>Profit and redemption</h2>
+      <p class="muted">Prototype payments use test ETH.</p>
+      
+      <div class="kv">
+        <div>Lifecycle contract</div>
+        <div class="mono" id="lifecycle-address">—</div>
+
+        <div>Maturity</div>
+        <div id="maturity-date">—</div>
+
+        <div>Principal reserve</div>
+        <div id="principal-reserve">—</div>
+      </div>
+
+      <h3>Profit claims</h3>
+      <button id="refresh-profits" type="button" class="secondary">
+        Refresh distributions
+      </button>
+      <div id="profit-list">Connect your wallet to load distributions.</div>
+
+      <h3>Redeem tokens</h3>
+      <label for="redeem-amount">TSUK amount</label>
+      <input id="redeem-amount" placeholder="10" />
+
+      <button id="preview-redemption" type="button" class="secondary">
+        Preview principal
+      </button>
+      <p id="redemption-preview" class="muted"></p>
+
+      <button id="redeem-tokens" type="button">
+        Approve and redeem
+      </button>
+
+      <p class="muted">
+        Redemption is available at or after maturity and requires
+        token approval followed by a redemption transaction.
+      </p>
+
+      <div id="lifecycle-admin" hidden>
+        <h3>Issuer: create a profit distribution</h3>
+
+        <button id="load-mock-profits" type="button" class="secondary">
+          Load mock distribution data
+        </button>
+        
+        <label for="profit-period">Period ID</label>
+        <input id="profit-period" placeholder="DEMO-PERIOD-001" />
+
+        <label for="profit-amount">Total profit in test ETH</label>
+        <input id="profit-amount" placeholder="0.01" />
+
+        <button id="create-profit" type="button">
+          Fund and create distribution
+        </button>
+
+        <h3>Issuer: fund principal</h3>
+        <label for="principal-amount">Amount in test ETH</label>
+        <input id="principal-amount" placeholder="1" />
+
+        <button id="fund-principal" type="button">
+          Fund principal reserve
+        </button>
+      </div>
+
+      <p id="lifecycle-status" class="status"
+          role="status" aria-live="polite"></p>
+    </section>
+
     <section class="card" id="demo-wallets">
       <h2>Demo wallets</h2>
       <div class="kv">
@@ -151,8 +224,6 @@ app.innerHTML = `
         <div>Outsider</div><div class="mono" id="demo-outsider">—</div>
       </div>
     </section>
-
-    <p class="status" id="status"></p>
   </div>
 `;
 
@@ -220,6 +291,161 @@ function getToken(runner: ContractRunner) {
   return new Contract(contracts.token.address, contracts.token.abi, runner);
 }
 
+function lifecycleReady() {
+  return Boolean(contracts.lifecycle &&
+    isAddress(contracts.lifecycle.address) &&
+    contracts.lifecycle.address !== ZERO &&
+    contracts.lifecycle.abi.length
+  );
+}
+
+function getLifecycle(runner: ContractRunner) {
+  if (!lifecycleReady() || !contracts.lifecycle) {
+    throw new Error("Lifecycle contract is not configured for this network.");
+  }
+
+  return new Contract(contracts.lifecycle.address, contracts.lifecycle.abi, runner);
+} 
+
+function lifecycleStatus(message: string, kind: "" | "ok" | "error" = "",) {
+  const el = $("lifecycle-status");
+  el.textContent = message;
+  el.className = `status ${kind}`;
+}
+
+async function renderProfitClaims() {
+  if (!provider || !account || !lifecycleReady()) return;
+  
+  const connection = connectionId;
+  const wallet = provider;
+  const investor = account;
+  const lifecycle = getLifecycle(wallet);
+  const [count, eligible] = await Promise.all([lifecycle.distributionCount(), getRegistry(wallet).isEligible(investor), ]);
+  const rows = document.createDocumentFragment();
+
+  for (let distributionId = 0n; distributionId < count; distributionId++) {
+    const [distribution, claimable, claimed] = await Promise.all([
+      lifecycle.distributions(distributionId),
+      lifecycle.claimableProfit(distributionId, investor),
+      lifecycle.hasClaimed(distributionId, investor),
+    ]);
+
+    if (connection !== connectionId) return;
+
+    const row = document.createElement("div");
+    const description = document.createElement("p");
+
+    description.textContent = `Distribution #${distributionId}: ` +
+      `${formatUnits(distribution.totalProfit, 18)} test ETH total. ` + 
+      `Your unpaid share: ${formatUnits(claimable, 18)} test ETH.`;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = claimed ? "Already claimed"
+      : !eligible ? "Investor not eligible" 
+        : claimable === 0n ? "No profit to claim"
+          : "Claim profit";
+
+    button.disabled = claimed || !eligible || claimable === 0n;
+
+    button.addEventListener("click", () => { if (connection !== connectionId) return; void claimDistributionProfit(distributionId, button); });
+
+    row.append(description, button);
+    rows.append(row);
+  }
+
+  if (connection !== connectionId) return;
+
+  const list = $("profit-list");
+  list.replaceChildren(rows);
+
+  if (count === 0n) {
+    list.textContent = "No on-chain profit distributions yet.";
+  }
+}
+
+async function claimDistributionProfit(distributionId: bigint, button: HTMLButtonElement,) {
+  if (!provider || !account || !lifecycleReady()) return;
+
+  const connection = connectionId;
+  const wallet = provider;
+  const investor = account;
+  const chainId = contracts.chainId;
+  button.disabled = true;
+
+  let confirmed = false;
+
+  try {
+    const signer = await wallet.getSigner(investor);
+    
+    await assertRegistryWallet(wallet, chainId, investor);
+    if (connection !== connectionId) return;
+
+    const lifecycle = getLifecycle(signer);
+    lifecycleStatus("Confirm your profit claim in MetaMask.");
+    const tx = await lifecycle.claimProfit(distributionId);
+
+    if (connection === connectionId) {
+      lifecycleStatus(`Waiting for claim confirmation: ${tx.hash}`);
+    }
+
+    await tx.wait();
+    confirmed = true;
+    if (connection !== connectionId) return;
+    await refresh();
+    lifecycleStatus("Profit claimed successfully.", "ok");
+  } catch (error) {
+    if (connection === connectionId) {
+      lifecycleStatus(confirmed ? "Claim confirmed, but refreshing failed. Reconnect to view it."
+        : error instanceof Error ? error.message
+          : "Profit claim failed.", "error", );
+      
+      if (!confirmed) button.disabled = false;
+    }
+  }
+}
+
+async function refreshLifecycle() {
+  const connection = connectionId;
+  const wallet = provider;
+  const investor = account;
+
+  $("lifecycle-card").hidden = true;
+  $("lifecycle-admin").hidden = true;
+
+  if (!wallet || !investor || !lifecycleReady()) return;
+
+  try {
+    const lifecycle = getLifecycle(wallet);
+    const token = getToken(wallet);
+
+    const [owner, maturity, reserve, count] = await Promise.all([
+      lifecycle.owner(),
+      token.maturityAt(),
+      lifecycle.principalReserve(),
+      lifecycle.distributionCount(),
+    ]);
+
+    if (connection !== connectionId) return;
+
+    $("lifecycle-card").hidden = false;
+    $("lifecycle-address").textContent = contracts.lifecycle!.address;
+    $("maturity-date").textContent = new Date(Number(maturity) * 1000).toLocaleString();
+    $("principal-reserve").textContent = `${formatUnits(reserve, 18)} test ETH`;
+    $("lifecycle-admin").hidden = investor.toLowerCase() !== String(owner).toLowerCase();
+    await renderProfitClaims();
+    if (connection !== connectionId) return;
+    
+    lifecycleStatus("");
+  } catch (error) {
+    if (connection !== connectionId) return;
+
+    $("lifecycle-card").hidden = false;
+
+    lifecycleStatus(error instanceof Error ? error.message : "Could not load lifecycle details.", "error", );
+  }
+}
+
 async function refresh() {
   const connection = connectionId;
   if (!provider || !account) {
@@ -261,6 +487,7 @@ async function refresh() {
   $("balance").textContent = `${formatUnits(rawBalance, 18)} ${symbol}`;
   $("supply").textContent = `${formatUnits(totalSupply, 18)} / ${formatUnits(cap, 18)}`;
   $("issuer-card").hidden = account.toLowerCase() !== String(tokenOwner).toLowerCase();
+  await refreshLifecycle();
 }
 
 async function connect(requestAccess = false) {
@@ -276,6 +503,10 @@ async function connect(requestAccess = false) {
   $("network-pill").textContent = "Network not connected";
   $("admin-controls").hidden = true;
   $("issuer-card").hidden = true;
+  $("lifecycle-card").hidden = true;
+  $("lifecycle-admin").hidden = true;
+  $("redemption-preview").textContent = "";
+  lifecycleStatus("");
   $<HTMLButtonElement>("lookup-investor").disabled = true;
   approvalStatus("");
 
@@ -324,6 +555,326 @@ async function connect(requestAccess = false) {
     if (connection === connectionId) {
       setStatus("Could not connect or read the registry. Check the MetaMask network and reconnect.", "error");
     }
+  }
+}
+
+async function loadMockDistribution() {
+  if (!provider || !account || !lifecycleReady()) {
+    lifecycleStatus("Connect your wallet first.", "error");
+    return;
+  }
+
+  const connection = connectionId;
+  const wallet = provider;
+  const button = $<HTMLButtonElement>("load-mock-profits");
+  button.disabled = true;
+
+  try {
+    lifecycleStatus("Loading fictional distribution data…");
+
+    const response = await fetch("/api/distributions/DEMO-PERIOD-001", { cache: "no-store" },);
+
+    if (!response.ok) {
+      throw new Error(`Mock API returned HTTP ${response.status}.`);
+    }
+
+    const data = await response.json();
+    const sukukId = String(await getToken(wallet).sukukId());
+
+    if (connection !== connectionId) return;
+
+    if (data.fictional !== true ||
+      data.currency !== "TEST_ETH" ||
+      data.sukukId !== sukukId ||
+      typeof data.periodId !== "string" ||
+      !data.periodId.trim() ||
+      typeof data.totalProfitWei !== "string" ||
+      !/^[0-9]+$/.test(data.totalProfitWei)
+    ) {
+      throw new Error("Invalid mock data or Sukuk ID mismatch.");
+    }
+
+    const profit = BigInt(data.totalProfitWei);
+
+    if (profit <= 0n) {
+      throw new Error("Mock profit must be greater than zero.");
+    }
+
+    $("profit-period").textContent = "";
+    $<HTMLInputElement>("profit-period").value = data.periodId;
+    $<HTMLInputElement>("profit-amount").value = formatUnits(profit, 18);
+
+    lifecycleStatus("Mock data loaded. Review the period and amount before funding.", "ok", );
+  } catch (error) {
+    if (connection === connectionId) {
+      lifecycleStatus(error instanceof Error ? error.message : "Mock API failed.", "error",);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function createProfitDistribution() {
+  if (!provider || !account || !lifecycleReady()) {
+    lifecycleStatus("Connect to the lifecycle deployment first.", "error");
+    return;
+  }
+
+  const wallet = provider;
+  const investor = account;
+  const chainId = contracts.chainId;
+  const connection = connectionId;
+  const button = $<HTMLButtonElement>("create-profit");
+  button.disabled = true;
+
+  let confirmed = false;
+
+  try {
+    const period = $<HTMLInputElement>("profit-period").value.trim();
+    const amount = parseUnits($<HTMLInputElement>("profit-amount").value.trim(), 18, );
+
+    if (!period || amount <= 0n) {
+      throw new Error("Enter a period ID and a positive profit amount.");
+    }
+
+    const signer = await wallet.getSigner(investor);
+    await assertRegistryWallet(wallet, chainId, investor);
+    if (connection !== connectionId) return;
+
+    const lifecycle = getLifecycle(signer);
+    const periodHash = id(period);
+    const owner = String(await lifecycle.owner());
+
+    if (owner.toLowerCase() !== investor.toLowerCase()) {
+      throw new Error("Connect the lifecycle owner's account.");
+    }
+
+    if (await lifecycle.periodUsed(periodHash)) {
+      throw new Error("This period already has a distribution.");
+    }
+
+    await assertRegistryWallet(wallet, chainId, investor);
+    if (connection !== connectionId) return;
+
+    lifecycleStatus(`Confirm funding of ${formatUnits(amount, 18)} test ETH in MetaMask.`, );
+
+    const tx = await lifecycle.createDistribution(periodHash, { value: amount }, );
+
+    if (connection === connectionId) {lifecycleStatus(`Waiting for distribution confirmation: ${tx.hash}`); }
+
+    await tx.wait();
+    confirmed = true;
+
+    if (connection !== connectionId) return;
+    await refreshLifecycle();
+    lifecycleStatus("Profit distribution created and funded.", "ok");
+  } catch (error) {
+    if (connection === connectionId) {
+      lifecycleStatus(confirmed ? "Distribution confirmed, but refreshing failed. Reconnect to view it."
+        : error instanceof Error ? error.message : "Could not create the distribution.", "error", );
+    }
+  } finally {button.disabled = false;}
+}
+
+async function previewPrincipal() {
+  if (!provider || !account || !lifecycleReady()) {
+    lifecycleStatus("Connect your wallet first.", "error");
+    return;
+  }
+
+  const connection = connectionId;
+  const wallet = provider;
+
+  try {
+    const decimals = Number(await getToken(wallet).decimals());
+    const amount = parseUnits($<HTMLInputElement>("redeem-amount").value.trim(), decimals, );
+
+    if (amount <= 0n) {
+      throw new Error("Enter a token amount greater than zero.");
+    }
+
+    const principal = await getLifecycle(wallet).previewRedemption(amount);
+    
+    if (connection !== connectionId) return;
+
+    $("redemption-preview").textContent = `Principal payment: ${formatUnits(principal, 18)} test ETH ` + "(available at or after maturity).";
+
+    lifecycleStatus("");
+  } catch (error) {
+    if (connection !== connectionId) return;
+    $("redemption-preview").textContent = "";
+    lifecycleStatus(error instanceof Error ? error.message : "Preview failed.", "error", );
+  }
+}
+
+async function redeemTokens() {
+  if (!provider || !account || !lifecycleReady()) {
+    lifecycleStatus("Connect to the lifecycle deployment first.", "error");
+    return;
+  }
+
+  const wallet = provider;
+  const investor = account;
+  const chainId = contracts.chainId;
+  const connection = connectionId;
+  const button = $<HTMLButtonElement>("redeem-tokens");
+  button.disabled = true;
+
+  let confirmed = false;
+  let approvalConfirmed = false;
+
+  try {
+    const signer = await wallet.getSigner(investor);
+    await assertRegistryWallet(wallet, chainId, investor);
+    if (connection !== connectionId) return;
+
+    const token = getToken(signer);
+    const lifecycle = getLifecycle(signer);
+    const lifecycleAddress = await lifecycle.getAddress();
+    const decimals = Number(await token.decimals());
+    const amount = parseUnits($<HTMLInputElement>("redeem-amount").value.trim(), decimals,);
+
+    if (amount <= 0n) {
+      throw new Error("Enter a token amount greater than zero.");
+    }
+
+    const [block, maturity, eligible, balance, principal, reserve] = await Promise.all([
+      wallet.send("eth_getBlockByNumber", ["latest", false]),
+      token.maturityAt(),
+      getRegistry(wallet).isEligible(investor),
+      token.balanceOf(investor),
+      lifecycle.previewRedemption(amount),
+      lifecycle.principalReserve(),
+    ]);
+
+    if (connection !== connectionId) return;
+
+    if (!block) {
+      throw new Error("Could not read the latest blockchain time.");
+    }
+
+    if (BigInt(block.timestamp) < maturity) {
+      throw new Error("Redemption is blocked: the Sukuk has not matured.");
+    }
+
+    if (!eligible) {
+      throw new Error("Connect an approved investor account.");
+    }
+
+    if (amount > balance) {
+      throw new Error("You do not have enough TSUK.");
+    }
+
+    if (principal === 0n) {
+      throw new Error("This token amount rounds to a zero principal payment.");
+    }
+
+    if (principal > reserve) {
+      throw new Error("The issuer must fund more principal before redemption.");
+    }
+
+    const allowance = await token.allowance(investor, lifecycleAddress);
+
+    if (allowance < amount) {
+      await assertRegistryWallet(wallet, chainId, investor);
+      if (connection !== connectionId) return;
+
+      lifecycleStatus(
+        "Step 1: approve the redemption token amount in MetaMask.",
+      );
+
+      const approval = await token.approve(lifecycleAddress, amount);
+      await approval.wait();
+      approvalConfirmed = true;
+    }
+
+    await assertRegistryWallet(wallet, chainId, investor);
+    if (connection !== connectionId) return;
+
+    lifecycleStatus(`Step 2: confirm redemption for ${formatUnits(principal, 18)} test ETH.`, );
+
+    const tx = await lifecycle.redeem(amount);
+
+    if (connection === connectionId) {
+      lifecycleStatus(`Waiting for redemption confirmation: ${tx.hash}`);
+    }
+
+    await tx.wait();
+    confirmed = true;
+
+    if (connection !== connectionId) return;
+
+    await refresh();
+    $("redemption-preview").textContent = "";
+
+    lifecycleStatus("Redemption confirmed: tokens burned and principal paid.", "ok", );
+  } catch (error) {
+    if (connection === connectionId) { 
+      const message = error instanceof Error ? error.message : "Redemption failed.";
+      lifecycleStatus( confirmed ? "Redemption confirmed, but refreshing failed. Reconnect to view it."
+        : approvalConfirmed ? `Token approval succeeded, but redemption did not complete. ${message}`
+        : message, "error",
+      );
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function fundPrincipalReserve() {
+  if (!provider || !account || !lifecycleReady()) {
+    lifecycleStatus("Connect to the lifecycle deployment first.", "error");
+    return;
+  }
+
+  const wallet = provider;
+  const investor = account;
+  const chainId = contracts.chainId;
+  const connection = connectionId;
+  const button = $<HTMLButtonElement>("fund-principal");
+
+  button.disabled = true;
+
+  try {
+    const amount = parseUnits($<HTMLInputElement>("principal-amount").value.trim(), 18, );
+
+    if (amount <= 0n) {
+      throw new Error("Enter a funding amount greater than zero.");
+    }
+
+    const signer = await wallet.getSigner(investor);
+    await assertRegistryWallet(wallet, chainId, investor);
+    if (connection !== connectionId) return;
+    
+    const lifecycle = getLifecycle(signer);
+    const owner = String(await lifecycle.owner());
+
+    if (owner.toLowerCase() !== investor.toLowerCase()) {
+      throw new Error("Connect the lifecycle owner's account to fund principal.");
+    }
+
+    await assertRegistryWallet(wallet, chainId, investor);
+    if (connection !== connectionId) return;
+
+    lifecycleStatus("Confirm principal funding in MetaMask.");
+
+    const tx = await lifecycle.fundPrincipal({ value: amount });
+
+    if (connection === connectionId) {
+      lifecycleStatus(`Waiting for funding confirmation: ${tx.hash}`);
+    }
+
+    await tx.wait();
+
+    if (connection !== connectionId) return;
+    await refreshLifecycle();
+    lifecycleStatus("Principal funding confirmed.", "ok");
+  } catch (error) {
+    if (connection === connectionId) {
+      lifecycleStatus(error instanceof Error ? error.message : "Principal funding failed.", "error", );
+    }
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -624,6 +1175,13 @@ $("mint").addEventListener("click", () => {
 $("watch").addEventListener("click", () => {
   void watchAsset();
 });
+
+$("fund-principal").addEventListener("click", () => { void fundPrincipalReserve(); });
+$("load-mock-profits").addEventListener("click", () => { void loadMockDistribution(); });
+$("create-profit").addEventListener("click", () => { void createProfitDistribution(); });
+$("refresh-profits").addEventListener("click", () => { void refreshLifecycle(); });
+$("preview-redemption").addEventListener("click", () => { void previewPrincipal(); });
+$("redeem-tokens").addEventListener("click", () => { void redeemTokens(); });
 
 const eth = ethereum();
 eth?.on("accountsChanged", () => void connect());
