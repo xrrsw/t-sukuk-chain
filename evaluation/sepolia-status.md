@@ -32,15 +32,20 @@ Deployment transaction details are stored in (deployments/sepolia-lifecycle.json
 - Standalone mock forwarder and oracle receiver deployed on Sepolia.
 - Local distribution API returned the expected fictional test data.
 - Shared token lifecycle link verified at Sepolia block 12256806.
+- Local contract test suite passed: 89 tests (3 Solidity, 86 Mocha).
+- Frontend build passed after adding the redemption maturity guard.
+- Test investor held 100 TSUK at checked block 12258206.
+- Owner-funded distribution #0 created with 0.001 Sepolia ETH at block 12258332.
+- Investor claimed 0.001 Sepolia ETH through the frontend at block 12258356.
+- Frontend displayed “Already claimed” and zero unpaid share.
+- This test used manual owner funding, without oracle delivery.
 
 ## Pending at the last check
 
-- Token allocation to the test investor.
-- Funded profit distribution and investor claim on the shared token.
 - Deliver and verify a mock report on the Sepolia receiver.
 - Configure the shared lifecycle's oracle receiver.
 - Principal funding and redemption on the shared token; successful redemption was verified separately.
-- Record Sepolia measurements for report delivery, distribution funding, and profit claiming. Separate demo redemption measurements are already recorded.
+- Record Sepolia measurements for mock report delivery once completed.
 - Complete hosted Chainlink CRE delivery if access becomes available.
 
 Recheck on-chain status before updating these items.
@@ -62,4 +67,26 @@ without an oracle report. Such a demonstration must be labelled as owner-funded 
 
 ## Oracle simulation blocker
 
-JavaScript bundling succeeded, but WASM compilation failed because Windows Application Control blocked javy.exe. The simulation did not complete, and no mock report was delivered to Sepolia.
+JavaScript bundling succeeded, but WASM compilation failed because Windows Application Control blocked javy.exe. 
+
+The Sepolia-targeted simulation did not complete, and no mock report was delivered to Sepolia. Earlier local simulation and mock delivery results are unaffected.
+
+## Shared-token distribution funding measurement
+
+- Profit funded: 0.001 Sepolia ETH.
+- Confirmed at block 12258332.
+- Gas used: 709473.
+- Submission time: 1.944 seconds.
+- Confirmation wait: 12.710 seconds.
+- Total measured time: 14.654 seconds.
+- Single owner-funded transaction sample, without oracle delivery.
+
+## Shared-token profit claim measurement
+
+- Distribution ID: 0.
+- Profit received: 0.001 Sepolia ETH.
+- Confirmed at block 12258356.
+- Gas used: 278818.
+- Transaction fee: 0.00041822700278818 Sepolia ETH.
+- Transaction hash: 0xd17c532dbd01308444b7dd65481193f260ae310346dc9b82ab8f4ea8f3c3b331.
+- Single frontend claim sample; submission and confirmation durations were not measured.
