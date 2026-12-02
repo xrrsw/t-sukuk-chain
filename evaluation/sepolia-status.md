@@ -29,18 +29,21 @@ Deployment transaction details are stored in (deployments/sepolia-lifecycle.json
 - These are single samples from the separate demo deployment.
 - Evidence: sepolia-redemption-result.json and
   transactions-11155111.jsonl.
+- Standalone mock forwarder and oracle receiver deployed on Sepolia.
+- Local distribution API returned the expected fictional test data.
+- Shared token lifecycle link verified at Sepolia block 12256806.
 
 ## Pending at the last check
 
 - Token allocation to the test investor.
-- Token-owner configuration of the lifecycle link.
-- Oracle receiver deployment and configuration.
-- Funded profit distribution and investor claim.
-- Principal funding and redemption on the shared token remain untested; successful redemption was verified separately.
-- Sepolia transaction measurements.
+- Funded profit distribution and investor claim on the shared token.
+- Deliver and verify a mock report on the Sepolia receiver.
+- Configure the shared lifecycle's oracle receiver.
+- Principal funding and redemption on the shared token; successful redemption was verified separately.
+- Record Sepolia measurements for report delivery, distribution funding, and profit claiming. Separate demo redemption measurements are already recorded.
+- Complete hosted Chainlink CRE delivery if access becomes available.
 
 Recheck on-chain status before updating these items.
-
 ## Maturity limitation
 
 The shared token matures on January 1, 2027, at 00:00 UTC (04:00 UAE time). Successful redemption on this token cannot be demonstrated before maturity.
@@ -56,3 +59,7 @@ Live hosted CRE delivery has not been completed.
 
 The lifecycle currently has no configured oracle receiver. Until one is configured, its owner can create distributions
 without an oracle report. Such a demonstration must be labelled as owner-funded rather than oracle-backed.
+
+## Oracle simulation blocker
+
+JavaScript bundling succeeded, but WASM compilation failed because Windows Application Control blocked javy.exe. The simulation did not complete, and no mock report was delivered to Sepolia.

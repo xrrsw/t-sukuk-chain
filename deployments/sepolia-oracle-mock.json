@@ -1,0 +1,11 @@
+{
+  "mode": "sepolia-mock",
+  "chainId": 11155111,
+  "token": "0x75c9c79d3243eeb17046ce7d9a195ea88ffc3d67",
+  "sukukId": "TSUK-2026-01",
+  "workflowId": "0x2b6614a50cf21a8769c23b4bab30b0fb802313aa240db98f0bc9b692a8fd6560",
+  "deployer": "0x44Aa83616f1FB55BED9DE8d7122d544416479e20",
+  "forwarder": "0xa2541feAf55f2FeB1112592c8C4E2a14F159B457",
+  "receiver": "0x25a6640dD405518c725d01cfe182F63Ba2E3Ac2d",
+  "recordedAt": "2026-12-02T12:16:38.373Z"
+}
