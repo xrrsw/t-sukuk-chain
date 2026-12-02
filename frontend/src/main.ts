@@ -9,7 +9,7 @@ import {
 } from "ethers";
 
 import { hashDocument, uploadDocument, approvalError } from "./document-upload.js";
-import { SEPOLIA_CHAIN_ID, sepoliaRegistry, sepoliaToken } from "./sepolia.js";
+import { SEPOLIA_CHAIN_ID, sepoliaRegistry, sepoliaToken, sepoliaLifecycle,} from "./sepolia.js";
 import "./style.css";
 
 type Deployed = {
@@ -527,7 +527,7 @@ async function connect(requestAccess = false) {
 
     const sepolia = chainId === SEPOLIA_CHAIN_ID;
     const deployment = sepolia
-      ? { ...emptyDeployment(), chainId, rpcUrl: "", registry: sepoliaRegistry, token: sepoliaToken }
+      ? { ...emptyDeployment(), chainId, rpcUrl: "", registry: sepoliaRegistry, token: sepoliaToken,  lifecycle: sepoliaLifecycle,}
       : await loadLocalDeployment();
     if (connection !== connectionId) return;
     applyDeployment(deployment);
