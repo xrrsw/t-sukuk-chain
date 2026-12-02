@@ -152,6 +152,52 @@ input[type="checkbox"] {
   font-size: 0.8rem;
 }
 
+.session-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pill[data-role="Issuer"] {
+  color: #1b1408;
+  background: var(--gold);
+  border-color: transparent;
+}
+
+.pill[data-role="Approved Investor"] {
+  color: var(--ok);
+  border-color: rgba(125, 206, 160, 0.45);
+}
+
+.pill[data-role="Unapproved Investor"] {
+  color: var(--danger);
+  border-color: rgba(242, 139, 130, 0.45);
+}
+
+.blockchain-details {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.blockchain-details summary {
+  cursor: pointer;
+  color: var(--gold-strong);
+  font-weight: 600;
+}
+
+.blockchain-details[open] summary {
+  margin-bottom: 4px;
+}
+
+#issuer-panel[hidden],
+#investor-panel[hidden],
+#investor-record[hidden],
+#investor-lifecycle[hidden],
+#transfer-card[hidden] {
+  display: none;
+}
+
 @media (max-width: 800px) {
   header,
   .grid,

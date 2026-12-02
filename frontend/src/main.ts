@@ -53,13 +53,52 @@ let contracts: Deployed = emptyDeployment();
 let provider: BrowserProvider | undefined;
 let account = "";
 let connectionId = 0;
+let isTokenIssuer = false;
+let isApprovedInvestor = false;
+let isRegistryAdmin = false;
+
+type WalletRole = "Issuer" | "Approved Investor" | "Unapproved Investor";
+
+function currentRole(): WalletRole {
+  if (isTokenIssuer) return "Issuer";
+  if (isApprovedInvestor) return "Approved Investor";
+  return "Unapproved Investor";
+}
+
+function setRoleUi(role: WalletRole | "Role unknown") {
+  const pill = $("role-pill");
+  pill.textContent = role;
+  pill.dataset.role = role === "Role unknown" ? "" : role;
+  const summary = $("role-summary");
+  if (role === "Issuer") {
+    summary.textContent = isRegistryAdmin
+      ? "Issuer wallet. Allocation and lifecycle funding are available. You also have registry admin access."
+      : "Issuer wallet. Allocation and lifecycle funding are available.";
+  } else if (role === "Approved Investor") {
+    summary.textContent = "Approved investor. Portfolio, transfers, profit claims, and maturity redemption are available.";
+  } else if (role === "Unapproved Investor") {
+    summary.textContent = isRegistryAdmin
+      ? "Unapproved for token transfers. Registry admin tools are available below."
+      : "Unapproved investor. Transfers and claims stay locked until the registry owner approves this wallet.";
+  } else {
+    summary.textContent = "Connect a wallet to load your role-specific actions.";
+  }
+}
+
+function applyRolePanels() {
+  const tokenOk = tokenReady();
+  $("issuer-panel").hidden = !(tokenOk && isTokenIssuer);
+  $("investor-panel").hidden = !(tokenOk && (isApprovedInvestor || isTokenIssuer));
+  $("transfer-card").hidden = !isApprovedInvestor;
+  $("token-grid").hidden = !tokenOk;
+}
 
 app.innerHTML = `
   <div class="shell">
     <header>
       <div>
         <h1>T-Sukuk portfolio</h1>
-        <p class="muted">Select Sepolia or Hardhat Local in MetaMask.</p>
+        <p class="muted">Connect with MetaMask on Sepolia or Hardhat Local.</p>
       </div>
       <div>
         <button id="connect" type="button">Connect MetaMask</button>
@@ -69,50 +108,67 @@ app.innerHTML = `
 
     <p class="status" id="status"></p>
 
-    <div class="card">
-      <span class="pill" id="network-pill">Network not connected</span>
+    <div class="card" id="session-card">
+      <div class="session-pills">
+        <span class="pill" id="network-pill">Network not connected</span>
+        <span class="pill" id="role-pill">Role unknown</span>
+      </div>
       <div class="kv" style="margin-top: 16px">
         <div>Connected</div><div class="mono" id="account">—</div>
-        <div>Token</div><div class="mono" id="token-address">—</div>
-        <div>Registry</div><div class="mono" id="registry-address">—</div>
-        <div>Registry owner</div><div class="mono" id="registry-owner">—</div>
-        <div>Deployed</div><div class="mono" id="deployed-at">Loading…</div>
+        <div>Eligibility</div><div id="eligible">—</div>
+      </div>
+      <p id="role-summary" class="muted">Connect a wallet to load your role-specific actions.</p>
+
+      <details id="blockchain-details" class="blockchain-details">
+        <summary>Blockchain details</summary>
+        <div class="kv" style="margin-top: 12px">
+          <div>Token</div><div class="mono" id="token-address">—</div>
+          <div>Registry</div><div class="mono" id="registry-address">—</div>
+          <div>Registry owner</div><div class="mono" id="registry-owner">—</div>
+          <div>Lifecycle</div><div class="mono" id="lifecycle-address">—</div>
+          <div>Deployed</div><div class="mono" id="deployed-at">—</div>
+        </div>
+      </details>
+    </div>
+
+    <div id="issuer-panel" hidden>
+      <section class="card" id="issuer-card">
+        <h2>Issuer actions</h2>
+        <p class="muted">Allocate TSUK to approved investors.</p>
+        <label for="mint-address">Allocate tokens</label>
+        <input id="mint-address" placeholder="0x..." />
+        <label for="mint-amount">Amount</label>
+        <input id="mint-amount" placeholder="100" />
+        <button id="mint">Allocate</button>
+      </section>
+    </div>
+
+    <div id="investor-panel" hidden>
+      <div class="grid" id="token-grid">
+        <section class="card">
+          <h2>Portfolio</h2>
+          <div class="kv">
+            <div>Name</div><div id="token-name">—</div>
+            <div>Symbol</div><div id="token-symbol">—</div>
+            <div>Sukuk ID</div><div id="sukuk-id">—</div>
+            <div>Balance</div><div id="balance">—</div>
+            <div>Cap used</div><div id="supply">—</div>
+          </div>
+        </section>
+
+        <section class="card" id="transfer-card">
+          <h2>Transfer</h2>
+          <label for="to">Recipient</label>
+          <input id="to" placeholder="0x..." />
+          <label for="amount">Amount</label>
+          <input id="amount" placeholder="10" />
+          <button id="send">Send TSUK</button>
+          <p class="muted">Transfers succeed only when both wallets are registry-approved.</p>
+        </section>
       </div>
     </div>
 
-    <div class="grid" id="token-grid">
-      <section class="card">
-        <h2>Portfolio</h2>
-        <div class="kv">
-          <div>Name</div><div id="token-name">—</div>
-          <div>Symbol</div><div id="token-symbol">—</div>
-          <div>Sukuk ID</div><div id="sukuk-id">—</div>
-          <div>Balance</div><div id="balance">—</div>
-          <div>Cap used</div><div id="supply">—</div>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Transfer</h2>
-        <label for="to">Recipient</label>
-        <input id="to" placeholder="0x..." />
-        <label for="amount">Amount</label>
-        <input id="amount" placeholder="10" />
-        <button id="send">Send TSUK</button>
-        <p class="muted">Demo: Investor 1 → Investor 2 succeeds. Investor 1 → outsider reverts.</p>
-      </section>
-    </div>
-
-    <section class="card" id="issuer-card" hidden>
-      <h2>Issuer actions</h2>
-      <label for="mint-address">Allocate tokens</label>
-      <input id="mint-address" placeholder="0x..." />
-      <label for="mint-amount">Amount</label>
-      <input id="mint-amount" placeholder="100" />
-      <button id="mint">Allocate</button>
-    </section>
-
-    <section class="card">
+    <section class="card" id="registry-card">
       <h2>Investor eligibility review</h2>
       <p id="registry-access">Connect MetaMask to check registry access.</p>
 
@@ -136,8 +192,7 @@ app.innerHTML = `
       </div>
       <p id="approval-status" class="status" role="status" aria-live="polite"></p>
 
-      <div class="kv" style="margin-top: 16px">
-        <div>Connected wallet eligible</div><div id="eligible">—</div>
+      <div id="investor-record" class="kv" style="margin-top: 16px" hidden>
         <div>Eligibility status</div><div id="kyc-eligible">—</div>
         <div>Document hash</div><div class="mono" id="kyc-hash">—</div>
         <div>IPFS CID</div><div class="mono" id="kyc-cid">—</div>
@@ -149,11 +204,8 @@ app.innerHTML = `
     <section class="card" id="lifecycle-card" hidden>
       <h2>Profit and redemption</h2>
       <p class="muted">Prototype payments use test ETH.</p>
-      
-      <div class="kv">
-        <div>Lifecycle contract</div>
-        <div class="mono" id="lifecycle-address">—</div>
 
+      <div class="kv">
         <div>Maturity</div>
         <div id="maturity-date">—</div>
 
@@ -161,30 +213,27 @@ app.innerHTML = `
         <div id="principal-reserve">—</div>
       </div>
 
-      <h3>Profit claims</h3>
-      <button id="refresh-profits" type="button" class="secondary">
-        Refresh distributions
-      </button>
-      <div id="profit-list">Connect your wallet to load distributions.</div>
+      <div id="investor-lifecycle" hidden>
+        <h3>Profit claims</h3>
+        <button id="refresh-profits" type="button" class="secondary">
+          Refresh distributions
+        </button>
+        <div id="profit-list">Connect your wallet to load distributions.</div>
 
-      <h3>Redeem tokens</h3>
-      <label for="redeem-amount">TSUK amount</label>
-      <input id="redeem-amount" placeholder="10" />
+        <h3>Redeem tokens</h3>
+        <label for="redeem-amount">TSUK amount</label>
+        <input id="redeem-amount" placeholder="10" />
 
-      <button id="preview-redemption" type="button" class="secondary">
-        Preview principal
-      </button>
-      <p id="redemption-preview" class="muted"></p>
+        <button id="preview-redemption" type="button" class="secondary">
+          Preview principal
+        </button>
+        <p id="redemption-preview" class="muted"></p>
 
-      <button id="redeem-tokens" type="button" disabled>
-        Approve and redeem
-      </button>
-      <p id="redemption-availability" class="muted"></p>
-
-      <p class="muted">
-        Redemption is available at or after maturity and requires
-        token approval followed by a redemption transaction.
-      </p>
+        <button id="redeem-tokens" type="button" disabled>
+          Approve and redeem
+        </button>
+        <p id="redemption-availability" class="muted"></p>
+      </div>
 
       <div id="lifecycle-admin" hidden>
         <h3>Issuer: create a profit distribution</h3>
@@ -192,7 +241,7 @@ app.innerHTML = `
         <button id="load-mock-profits" type="button" class="secondary">
           Load mock distribution data
         </button>
-        
+
         <label for="profit-period">Period ID</label>
         <input id="profit-period" placeholder="DEMO-PERIOD-001" />
 
@@ -214,16 +263,6 @@ app.innerHTML = `
 
       <p id="lifecycle-status" class="status"
           role="status" aria-live="polite"></p>
-    </section>
-
-    <section class="card" id="demo-wallets">
-      <h2>Demo wallets</h2>
-      <div class="kv">
-        <div>Issuer</div><div class="mono" id="demo-issuer">—</div>
-        <div>Investor 1</div><div class="mono" id="demo-investor1">—</div>
-        <div>Investor 2</div><div class="mono" id="demo-investor2">—</div>
-        <div>Outsider</div><div class="mono" id="demo-outsider">—</div>
-      </div>
     </section>
   </div>
 `;
@@ -253,17 +292,13 @@ function tokenReady() {
 
 function applyDeployment(next: Deployed) {
   contracts = next;
-  const sepolia = next.chainId === SEPOLIA_CHAIN_ID;
   $("token-address").textContent = tokenReady() ? next.token.address : "—";
   $("registry-address").textContent = next.registry.address === ZERO ? "—" : next.registry.address;
+  $("lifecycle-address").textContent =
+    next.lifecycle && next.lifecycle.address !== ZERO ? next.lifecycle.address : "—";
   $("deployed-at").textContent = next.deployedAt || "—";
-  $("token-grid").hidden = !tokenReady();
-  $("demo-wallets").hidden = sepolia;
   $<HTMLButtonElement>("watch").hidden = !tokenReady();
-  $("demo-issuer").textContent = next.issuer || "Run deploy-demo first";
-  $("demo-investor1").textContent = next.investor1 || "—";
-  $("demo-investor2").textContent = next.investor2 || "—";
-  $("demo-outsider").textContent = next.outsider || "—";
+  applyRolePanels();
 }
 
 async function loadLocalDeployment() {
@@ -413,10 +448,13 @@ async function refreshLifecycle() {
 
   $("lifecycle-card").hidden = true;
   $("lifecycle-admin").hidden = true;
+  $("investor-lifecycle").hidden = true;
 
   $<HTMLButtonElement>("redeem-tokens").disabled = true;
   $("redeem-tokens").dataset.matured = "false";
   $("redemption-availability").textContent = "";
+  $<HTMLButtonElement>("preview-redemption").disabled = true;
+  $<HTMLInputElement>("redeem-amount").disabled = true;
 
   if (!wallet || !investor || !lifecycleReady()) return;
 
@@ -434,25 +472,35 @@ async function refreshLifecycle() {
 
     if (connection !== connectionId) return;
 
-    const matured = block != null &&
-    BigInt(block.timestamp) >= BigInt(maturity);
-  
+    const matured = block != null && BigInt(block.timestamp) >= BigInt(maturity);
+    const isLifecycleOwner = investor.toLowerCase() === String(owner).toLowerCase();
+    const showInvestorLifecycle = isApprovedInvestor;
+
     const redeemButton = $<HTMLButtonElement>("redeem-tokens");
     redeemButton.dataset.matured = String(matured);
-    redeemButton.disabled = !matured;
-  
-    $("redemption-availability").textContent = matured
-      ? "Maturity reached. Redemption requires eligible tokens and sufficient principal funding."
-      : `Available after the blockchain reaches ${new Date(Number(maturity) * 1000,).toLocaleString()}. Reconnect then to refresh availability.`;
+    redeemButton.disabled = !(matured && showInvestorLifecycle);
+    $<HTMLButtonElement>("preview-redemption").disabled = !showInvestorLifecycle;
+    $<HTMLInputElement>("redeem-amount").disabled = !showInvestorLifecycle;
 
-    $("lifecycle-card").hidden = false;
+    $("redemption-availability").textContent = !showInvestorLifecycle
+      ? "Redemption and claims are available to approved investors."
+      : matured
+        ? "Maturity reached. Redemption requires eligible tokens and sufficient principal funding."
+        : `Redemption is disabled until maturity (${new Date(Number(maturity) * 1000).toLocaleString()}). Preview stays available; reconnect after maturity to enable redeem.`;
+
+    $("lifecycle-card").hidden = !(showInvestorLifecycle || isLifecycleOwner);
+    $("investor-lifecycle").hidden = !showInvestorLifecycle;
     $("lifecycle-address").textContent = contracts.lifecycle!.address;
     $("maturity-date").textContent = new Date(Number(maturity) * 1000).toLocaleString();
     $("principal-reserve").textContent = `${formatUnits(reserve, 18)} test ETH`;
-    $("lifecycle-admin").hidden = investor.toLowerCase() !== String(owner).toLowerCase();
-    await renderProfitClaims();
+    $("lifecycle-admin").hidden = !isLifecycleOwner;
+    if (showInvestorLifecycle) {
+      await renderProfitClaims();
+    } else {
+      $("profit-list").textContent = "Connect an approved investor wallet to load distributions.";
+    }
     if (connection !== connectionId) return;
-    
+
     lifecycleStatus("");
   } catch (error) {
     if (connection !== connectionId) return;
@@ -476,16 +524,24 @@ async function refresh() {
   ]);
   if (connection !== connectionId) return;
 
+  isApprovedInvestor = Boolean(eligible);
+  isRegistryAdmin = account.toLowerCase() === String(owner).toLowerCase();
   $("eligible").textContent = eligible ? "Yes" : "No";
   $("registry-owner").textContent = String(owner);
-  const isOwner = account.toLowerCase() === String(owner).toLowerCase();
-  $("registry-access").textContent = isOwner
+  $("registry-access").textContent = isRegistryAdmin
     ? "Connected as registry administrator."
     : "Read-only access. Connect the registry owner's wallet to manage eligibility.";
-  $("admin-controls").hidden = !isOwner;
+  $("admin-controls").hidden = !isRegistryAdmin;
   $<HTMLButtonElement>("lookup-investor").disabled = false;
 
-  if (!tokenReady()) return;
+  if (!tokenReady()) {
+    isTokenIssuer = false;
+    setRoleUi(currentRole());
+    applyRolePanels();
+    await refreshLifecycle();
+    return;
+  }
+
   const token = getToken(provider);
   const [tokenOwner, name, symbol, sukukId, rawBalance, totalSupply, cap] = await Promise.all([
     token.owner(),
@@ -498,12 +554,15 @@ async function refresh() {
   ]);
   if (connection !== connectionId) return;
 
+  isTokenIssuer = account.toLowerCase() === String(tokenOwner).toLowerCase();
+  setRoleUi(currentRole());
+  applyRolePanels();
+
   $("token-name").textContent = String(name);
   $("token-symbol").textContent = String(symbol);
   $("sukuk-id").textContent = String(sukukId);
   $("balance").textContent = `${formatUnits(rawBalance, 18)} ${symbol}`;
   $("supply").textContent = `${formatUnits(totalSupply, 18)} / ${formatUnits(cap, 18)}`;
-  $("issuer-card").hidden = account.toLowerCase() !== String(tokenOwner).toLowerCase();
   await refreshLifecycle();
 }
 
@@ -511,18 +570,27 @@ async function connect(requestAccess = false) {
   const connection = ++connectionId;
   provider = undefined;
   account = "";
+  isTokenIssuer = false;
+  isApprovedInvestor = false;
+  isRegistryAdmin = false;
   applyDeployment(emptyDeployment());
   for (const id of [
     "account", "registry-owner", "eligible", "token-name", "token-symbol", "sukuk-id",
     "balance", "supply", "kyc-eligible", "kyc-hash", "kyc-cid", "kyc-tx", "kyc-approved-at",
+    "lifecycle-address",
   ]) $(id).textContent = "—";
   $("registry-access").textContent = "Connect MetaMask to check registry access.";
   $("network-pill").textContent = "Network not connected";
+  setRoleUi("Role unknown");
   $("admin-controls").hidden = true;
-  $("issuer-card").hidden = true;
+  $("issuer-panel").hidden = true;
+  $("investor-panel").hidden = true;
+  $("investor-record").hidden = true;
   $("lifecycle-card").hidden = true;
   $("lifecycle-admin").hidden = true;
+  $("investor-lifecycle").hidden = true;
   $("redemption-preview").textContent = "";
+  $("redemption-availability").textContent = "";
   lifecycleStatus("");
   $<HTMLButtonElement>("lookup-investor").disabled = true;
   approvalStatus("");
@@ -926,6 +994,7 @@ async function displayInvestorRecord(registry: Contract, investor: string) {
   const record = await registry.getInvestorRecord(investor);
   if (connection !== connectionId ||
       $<HTMLInputElement>("kyc-wallet").value.trim().toLowerCase() !== investor.toLowerCase()) return;
+  $("investor-record").hidden = false;
   $("kyc-eligible").textContent = record.eligible ? "Yes" : "No";
   $("kyc-hash").textContent = record.approvedAt ? String(record.documentHash) : "—";
   $("kyc-cid").textContent = record.documentCid || "—";
@@ -1028,6 +1097,7 @@ async function approveInvestorWithDocument() {
       return;
     }
     for (const id of ["kyc-hash", "kyc-cid", "kyc-tx", "kyc-eligible", "kyc-approved-at"]) $(id).textContent = "—";
+    $("investor-record").hidden = false;
     stage = "hashing";
     approvalStatus("Calculating document SHA-256 hash...");
     const documentHash = await hashDocument(file);
@@ -1185,6 +1255,7 @@ $("lookup-investor").addEventListener("click", () => {
 
 $("kyc-wallet").addEventListener("input", () => {
   for (const id of ["kyc-eligible", "kyc-hash", "kyc-cid", "kyc-tx", "kyc-approved-at"]) $(id).textContent = "—";
+  $("investor-record").hidden = true;
   approvalStatus("");
 });
 
