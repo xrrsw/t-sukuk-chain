@@ -1,3 +1,7 @@
+# Evaluation notes
+
+Issuance/ownership (Student B) local gas results: see `issuance.md`.
+
 # Financial Lifecycle Evaluation
 
 ## Environment and method
