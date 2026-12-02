@@ -17,7 +17,7 @@ export async function uploadDocument(file: File, fetchImpl: typeof fetch = fetch
   }
   const form = new FormData();
   // Some browsers give .txt files an empty MIME type. Preserve bytes, normalize the MIME type.
-  form.append('file', new Blob([file], { type: 'text/plain' }), 'fictional-document.txt');
+  form.append('file', new Blob([file], { type: 'text/plain' }), file.name);
   form.append('network', 'public');
   const uploaded = await fetchImpl(target.href, {
     method: 'POST', body: form, signal: AbortSignal.timeout(60_000),

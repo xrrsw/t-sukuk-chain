@@ -7,23 +7,32 @@ const cid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
 test('hashes file contents using the standard SHA-256 known vector', async () => {
   assert.equal(await hashDocument(file), '0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
 });
-test('uploads exact bytes to signed URL, without authorization, and returns real CID', async () => {
+test('uploads each original filename and exact bytes and returns the CID from Pinata', async () => {
+  const secondFile = new File([new Uint8Array([0x64, 0x0d, 0x0a])], 'Fictional résumé.TXT');
+  const secondCid = 'QmdfTbBqBPQ7VNxZEYEj14VmRuZBkqFbiwReogJgS1zR1n';
+  const uploads = [[file, cid], [secondFile, secondCid]];
   let calls = 0;
   const mocked = async (url, options) => {
-    if (++calls === 1) {
+    const [selectedFile, returnedCid] = uploads[Math.floor(calls / 2)];
+    if (calls++ % 2 === 0) {
       assert.equal(url, '/api/pinata/upload-url');
-      assert.deepEqual(JSON.parse(String(options?.body)), { name: file.name, size: 3, fictional: true });
+      assert.deepEqual(JSON.parse(String(options?.body)), { name: selectedFile.name, size: selectedFile.size, fictional: true });
       return Response.json({ url: 'https://uploads.pinata.cloud/v3/files?signature=test' });
     }
     assert.equal(url, 'https://uploads.pinata.cloud/v3/files?signature=test');
     assert.equal(options?.headers, undefined);
     const form = options?.body;
     assert.equal(form.get('network'), 'public');
-    assert.equal(await form.get('file').text(), 'abc');
-    return Response.json({ data: { cid } });
+    const uploadedFile = form.get('file');
+    assert.equal(uploadedFile.name, selectedFile.name);
+    assert.equal(uploadedFile.type, 'text/plain');
+    assert.deepEqual(await uploadedFile.arrayBuffer(), await selectedFile.arrayBuffer());
+    return Response.json({ data: { cid: returnedCid } });
   };
-  assert.equal(await uploadDocument(file, mocked), cid);
-  assert.equal(calls, 2);
+  for (const [selectedFile, expectedCid] of uploads) {
+    assert.equal(await uploadDocument(selectedFile, mocked), expectedCid);
+  }
+  assert.equal(calls, 4);
 });
 test('failed signing does not upload', async () => {
   let calls = 0;

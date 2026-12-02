@@ -23,6 +23,7 @@ export function createUploadServer({ env = process.env, fetchImpl = fetch } = {}
     let body;
     try {
       let raw = '';
+      req.setEncoding('utf8');
       for await (const chunk of req) {
         raw += chunk;
         if (Buffer.byteLength(raw) > 2048) return json(413, { error: 'Request too large.' });
@@ -42,7 +43,7 @@ export function createUploadServer({ env = process.env, fetchImpl = fetch } = {}
         method: 'POST',
         headers: { Authorization: `Bearer ${env.PINATA_JWT}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ date: Math.floor(Date.now() / 1000), expires: 60,
-          max_file_size: 100_000, allow_mime_types: ['text/plain'], filename: 'fictional-document.txt' }),
+          max_file_size: 100_000, allow_mime_types: ['text/plain'], filename: body.name }),
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error('Signing failed');

@@ -76,7 +76,8 @@ bytes), confirm it contains fictional data only, and click Approve investor.
 The browser hashes the original bytes, requests a signed URL, uploads directly
 to public IPFS, then asks MetaMask to approve the hash and returned CID on-chain.
 The UI shows eligibility, hash, CID, approval time, and transaction hash.
-No manual CID input or placeholder is used in this approval workflow.
+The upload sends the selected filename to Pinata. Files with identical bytes
+receive the same CID under the same IPFS settings, even with different filenames.
 
 The API binds to loopback port 3001; Vite proxies `/api`. It accepts only the
 local UI origins, limits requests, and asks Pinata for text-only upload URLs

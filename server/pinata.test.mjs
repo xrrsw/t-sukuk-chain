@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createUploadServer } from './pinata.mjs';
 
-const valid = { name: 'fictional.txt', size: 100_000, fictional: true };
+const valid = { name: 'Fictional résumé.TXT', size: 100_000, fictional: true };
 async function run(t, fetchImpl, env = { PINATA_JWT: 'test-secret', PINATA_GATEWAY: 'example.mypinata.cloud' }) {
   const server = createUploadServer({ env, fetchImpl });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -21,7 +21,7 @@ async function run(t, fetchImpl, env = { PINATA_JWT: 'test-secret', PINATA_GATEW
   });
 }
 
-test('signs with bounded size, MIME type and expiry; keeps JWT out of response', async t => {
+test('signs with the original filename and upload limits, and keeps the JWT out of the response', async t => {
   const request = await run(t, async (url, options) => {
     assert.equal(url, 'https://uploads.pinata.cloud/v3/files/sign');
     assert.equal(options.headers.Authorization, 'Bearer test-secret');
@@ -29,6 +29,7 @@ test('signs with bounded size, MIME type and expiry; keeps JWT out of response',
     assert.equal(body.expires, 60);
     assert.equal(body.max_file_size, 100_000);
     assert.deepEqual(body.allow_mime_types, ['text/plain']);
+    assert.equal(body.filename, valid.name);
     return Response.json({ data: 'https://uploads.pinata.cloud/v3/files?signature=test' });
   });
   const response = await request();
