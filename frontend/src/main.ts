@@ -9,7 +9,7 @@ import {
 } from "ethers";
 
 import { hashDocument, uploadDocument, approvalError } from "./document-upload.js";
-import { SEPOLIA_CHAIN_ID, sepoliaRegistry, sepoliaToken } from "./sepolia.js";
+import { SEPOLIA_CHAIN_ID, sepoliaRegistry, sepoliaToken, sepoliaLifecycle,} from "./sepolia.js";
 import "./style.css";
 
 type Deployed = {
@@ -176,9 +176,10 @@ app.innerHTML = `
       </button>
       <p id="redemption-preview" class="muted"></p>
 
-      <button id="redeem-tokens" type="button">
+      <button id="redeem-tokens" type="button" disabled>
         Approve and redeem
       </button>
+      <p id="redemption-availability" class="muted"></p>
 
       <p class="muted">
         Redemption is available at or after maturity and requires
@@ -413,20 +414,36 @@ async function refreshLifecycle() {
   $("lifecycle-card").hidden = true;
   $("lifecycle-admin").hidden = true;
 
+  $<HTMLButtonElement>("redeem-tokens").disabled = true;
+  $("redeem-tokens").dataset.matured = "false";
+  $("redemption-availability").textContent = "";
+
   if (!wallet || !investor || !lifecycleReady()) return;
 
   try {
     const lifecycle = getLifecycle(wallet);
     const token = getToken(wallet);
 
-    const [owner, maturity, reserve, count] = await Promise.all([
+    const [owner, maturity, reserve, count, block] = await Promise.all([
       lifecycle.owner(),
       token.maturityAt(),
       lifecycle.principalReserve(),
       lifecycle.distributionCount(),
+      wallet.send("eth_getBlockByNumber", ["latest", false]),
     ]);
 
     if (connection !== connectionId) return;
+
+    const matured = block != null &&
+    BigInt(block.timestamp) >= BigInt(maturity);
+  
+    const redeemButton = $<HTMLButtonElement>("redeem-tokens");
+    redeemButton.dataset.matured = String(matured);
+    redeemButton.disabled = !matured;
+  
+    $("redemption-availability").textContent = matured
+      ? "Maturity reached. Redemption requires eligible tokens and sufficient principal funding."
+      : `Available after the blockchain reaches ${new Date(Number(maturity) * 1000,).toLocaleString()}. Reconnect then to refresh availability.`;
 
     $("lifecycle-card").hidden = false;
     $("lifecycle-address").textContent = contracts.lifecycle!.address;
@@ -527,7 +544,7 @@ async function connect(requestAccess = false) {
 
     const sepolia = chainId === SEPOLIA_CHAIN_ID;
     const deployment = sepolia
-      ? { ...emptyDeployment(), chainId, rpcUrl: "", registry: sepoliaRegistry, token: sepoliaToken }
+      ? { ...emptyDeployment(), chainId, rpcUrl: "", registry: sepoliaRegistry, token: sepoliaToken,  lifecycle: sepoliaLifecycle,}
       : await loadLocalDeployment();
     if (connection !== connectionId) return;
     applyDeployment(deployment);
@@ -817,7 +834,9 @@ async function redeemTokens() {
       );
     }
   } finally {
-    button.disabled = false;
+    if (connection === connectionId) {
+      button.disabled = button.dataset.matured !== "true";
+    }
   }
 }
 

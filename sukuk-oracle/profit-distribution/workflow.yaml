@@ -34,3 +34,12 @@ production-settings:
     workflow-path: "./main.ts"
     config-path: "./config.production.json"
     secrets-path: ""
+
+sepolia-mock:
+  user-workflow:
+    workflow-name: "profit-distribution-sepolia-mock"
+    deployment-registry: "private"
+  workflow-artifacts:
+    workflow-path: "./main.ts"
+    config-path: "./config.sepolia-mock.json"
+    secrets-path: ""

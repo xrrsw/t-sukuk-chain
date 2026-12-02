@@ -1,0 +1,14 @@
+{
+  "chainId": 11155111,
+  "token": "0x75c9c79D3243eeb17046ce7D9A195ea88fFC3D67",
+  "lifecycle": "0xd1d1D626939AcC6C4b44b95c33C7334a2781d1C7",
+  "owner": "0xfEF8fF67faC465f0777Cc91f2E938E3C5D0cF441",
+  "deployer": "0x44Aa83616f1FB55BED9DE8d7122d544416479e20",
+  "transactionHash": "0xf946a3e8d1961475a9d87ae5a5ec204c4903659e9ae5e8c62b3e1f84506b4935",
+  "blockNumber": 12255468,
+  "gasUsed": "16366909",
+  "transactionFeeWei": "163669090",
+  "confirmationWaitMs": 5902,
+  "recordedAt": "2026-12-02T07:47:15.525Z",
+  "tokenLinkConfigured": false
+}

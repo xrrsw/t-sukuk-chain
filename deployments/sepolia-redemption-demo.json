@@ -1,0 +1,13 @@
+{
+  "mode": "separate-short-maturity-redemption-test",
+  "chainId": 11155111,
+  "owner": "0x44Aa83616f1FB55BED9DE8d7122d544416479e20",
+  "investor": "0x44Aa83616f1FB55BED9DE8d7122d544416479e20",
+  "registry": "0x99b4a9766142F4550F5d0Dc34214cb2F9FEBfF3C",
+  "token": "0xEaA76AFDBC5A698AeF7966251081ed7CD3d55805",
+  "lifecycle": "0x4B878B432E6E70Ad3AceC30e41D602BF553CC072",
+  "maturityAt": "1796210592",
+  "tokenAmountBaseUnits": "100000000000000000000",
+  "faceValueWeiPerToken": "1000000000000",
+  "recordedAt": "2026-12-02T10:54:26.315Z"
+}
