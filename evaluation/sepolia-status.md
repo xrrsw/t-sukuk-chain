@@ -39,13 +39,14 @@ Deployment transaction details are stored in (deployments/sepolia-lifecycle.json
 - Investor claimed 0.001 Sepolia ETH through the frontend at block 12258356.
 - Frontend displayed “Already claimed” and zero unpaid share.
 - This test used manual owner funding, without oracle delivery.
+- Manually encoded mock report delivered to the standalone Sepolia receiver and verified at block 12258579.
+- Stored report fields and ProfitReportReceived event matched the payload.
+- Evidence: evaluation/sepolia-oracle-mock-result.json.
 
 ## Pending at the last check
 
-- Deliver and verify a mock report on the Sepolia receiver.
 - Configure the shared lifecycle's oracle receiver.
 - Principal funding and redemption on the shared token; successful redemption was verified separately.
-- Record Sepolia measurements for mock report delivery once completed.
 - Complete hosted Chainlink CRE delivery if access becomes available.
 
 Recheck on-chain status before updating these items.
@@ -67,9 +68,11 @@ without an oracle report. Such a demonstration must be labelled as owner-funded 
 
 ## Oracle simulation blocker
 
-JavaScript bundling succeeded, but WASM compilation failed because Windows Application Control blocked javy.exe. 
+JavaScript bundling succeeded, but WASM compilation failed because Windows Application Control blocked javy.exe.
 
-The Sepolia-targeted simulation did not complete, and no mock report was delivered to Sepolia. Earlier local simulation and mock delivery results are unaffected.
+The Sepolia-targeted CRE simulation did not complete. A separate manually encoded mock report was subsequently delivered and verified on Sepolia at block 12258579. This does not demonstrate live Chainlink delivery.
+
+Earlier local simulation and mock delivery results are unaffected.
 
 ## Shared-token distribution funding measurement
 
@@ -90,3 +93,16 @@ The Sepolia-targeted simulation did not complete, and no mock report was deliver
 - Transaction fee: 0.00041822700278818 Sepolia ETH.
 - Transaction hash: 0xd17c532dbd01308444b7dd65481193f260ae310346dc9b82ab8f4ea8f3c3b331.
 - Single frontend claim sample; submission and confirmation durations were not measured.
+
+## Manual mock report delivery measurement
+
+- Period: SEPOLIA-MANUAL-MOCK-001.
+- Confirmed at block 12258579.
+- Gas used: 359142.
+- Transaction fee: 55302480870 wei.
+- Submission time: 1.053 seconds.
+- Confirmation wait: 13.469 seconds.
+- Total measured time: 14.522 seconds.
+- Single manually encoded mock report sample.
+- This test did not execute CRE or demonstrate live Chainlink delivery.
+- No distribution funds were sent; shared lifecycle configuration was unchanged.
