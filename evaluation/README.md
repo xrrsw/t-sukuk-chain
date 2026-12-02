@@ -40,9 +40,23 @@ npx.cmd hardhat run scripts/evaluate-lifecycle-local.ts
 Each execution appends six records to the raw results file.
 Preserve the existing dataset when collecting a new experiment.
 
-## Pending work
+## Sepolia progress and pending work
 
-- Deploy and configure the lifecycle using the team's Sepolia token.
-- Demonstrate profit claims and redemption on Sepolia.
+The lifecycle has been deployed using the team's Sepolia token.
+
+Frontend lifecycle reads and principal preview were verified.
+
+Test investor eligibility was confirmed on-chain.
+
+Remaining:
+- Configure the token-to-lifecycle link.
+- Allocate tokens to the test investor.
+- Deploy and configure the oracle receiver.
+- Demonstrate funded profit claims on Sepolia.
+- Demonstrate redemption using a separate short-maturity test token.
 - Record Sepolia gas usage and transaction timings.
 - Complete hosted CRE delivery if access becomes available.
+
+The shared token matures on January 1, 2027.
+
+Detailed deployment status is recorded in sepolia-status.md.
