@@ -38,8 +38,7 @@ if (maturityAt <= BigInt(latest.timestamp)) {
 }
 
 // Confirm that the deployed token supports historical supply queries.
-await token.totalSupplyAt(latest.number - 1);
-
+await token.totalSupplyAt(latest.number - 1, {blockTag: latest.number,});
 const output = path.resolve("deployments", "sepolia-lifecycle.json",);
 
 if (fs.existsSync(output)) {
