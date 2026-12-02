@@ -22,6 +22,13 @@ Deployment transaction details are stored in (deployments/sepolia-lifecycle.json
 - Frontend loaded live Sepolia lifecycle details.
 - Principal preview for 10 TSUK returned 10000 wei.
 - Test investor eligibility confirmed as true at Sepolia block 12256079.
+- Separate short-maturity Sepolia demo redeemed 100 RTSUK and paid 0.0001 Sepolia ETH.
+- Redemption verified at block 12256461.
+- Approval used 128883 gas; total measured time: 16.700 seconds.
+- Redemption used 427653 gas; total measured time: 10.825 seconds.
+- These are single samples from the separate demo deployment.
+- Evidence: sepolia-redemption-result.json and
+  transactions-11155111.jsonl.
 
 ## Pending at the last check
 
@@ -29,17 +36,18 @@ Deployment transaction details are stored in (deployments/sepolia-lifecycle.json
 - Token-owner configuration of the lifecycle link.
 - Oracle receiver deployment and configuration.
 - Funded profit distribution and investor claim.
-- Principal funding and successful redemption.
+- Principal funding and redemption on the shared token remain untested; successful redemption was verified separately.
 - Sepolia transaction measurements.
 
 Recheck on-chain status before updating these items.
 
 ## Maturity limitation
 
-The shared token matures on January 1, 2027, at 00:00 UTC (04:00 UAE time). Successful redemption on this token cannot
-be demonstrated before maturity.
+The shared token matures on January 1, 2027, at 00:00 UTC (04:00 UAE time). Successful redemption on this token cannot be demonstrated before maturity.
 
-A separate short-maturity Sepolia test deployment is needed to demonstrate successful redemption before the presentation. Local redemption has already been verified in isolated tests.
+Successful redemption was demonstrated on a separate short-maturity Sepolia deployment: 100 RTSUK were burned and 0.0001 Sepolia ETH was paid to the test investor.
+
+This verifies redemption on Sepolia, but does not constitute a redemption test of the team's shared token.
 
 ## Oracle limitation
 
