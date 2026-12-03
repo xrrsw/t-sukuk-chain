@@ -14,6 +14,8 @@
 - [x] CRE-generated payload delivered through a custom mock forwarder.
 - [x] Optional CRE write mode passed a non-broadcast simulation.
 - [x] Targeted financial lifecycle security evaluation: 55 tests passed across five files covering profit distribution, redemption, oracle funding, oracle receiver validation, and reentrancy protection.
+- [x] Script-based Sepolia profit claim verified: 0.001 Sepolia ETH, 278830 gas, and 6.186 seconds total measured time.
+
 ## Limitations to disclose
 
 - Hosted CRE deployment access remains unavailable.
@@ -33,4 +35,4 @@
 - [ ] Record a backup demonstration.
 - [ ] Prepare reproduction instructions.
 - [ ] Check the submission package contains no credentials.
-- [ ] Measure a new Sepolia profit claim after owner funding and include its transaction evidence.
+- [x] Measure a new Sepolia profit claim after owner funding and include its transaction evidence.
