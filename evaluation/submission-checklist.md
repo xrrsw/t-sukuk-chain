@@ -13,6 +13,7 @@
 - [x] CRE workflow compiled and simulated in Ubuntu WSL.
 - [x] CRE-generated payload delivered through a custom mock forwarder.
 - [x] Optional CRE write mode passed a non-broadcast simulation.
+- [x] Targeted financial lifecycle security evaluation: 51 tests passed across profit distribution, redemption, oracle funding, and oracle receiver tests.
 
 ## Limitations to disclose
 
@@ -26,10 +27,11 @@
 
 ## Final submission tasks
 
-- [ ] Review and finalize the CRE write-mode PR.
+- [x] Review and finalize the CRE write-mode PR.
 - [ ] Confirm the final main branch includes all intended changes.
 - [ ] Include deployment records and evaluation evidence.
 - [ ] Complete financial lifecycle and oracle report sections.
 - [ ] Record a backup demonstration.
 - [ ] Prepare reproduction instructions.
 - [ ] Check the submission package contains no credentials.
+- [ ] Measure a new Sepolia profit claim after owner funding and include its transaction evidence.

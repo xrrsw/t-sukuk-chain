@@ -44,23 +44,43 @@ npx.cmd hardhat run scripts/evaluate-lifecycle-local.ts
 Each execution appends six records to the raw results file.
 Preserve the existing dataset when collecting a new experiment.
 
-## Sepolia progress and pending work
+## Financial security tests
 
-The lifecycle has been deployed using the team's Sepolia token.
+A targeted local Hardhat run passed all 51 tests across:
 
-Frontend lifecycle reads and principal preview were verified.
+- test/SukukLifecycle.ts — 15 tests
+- test/SukukRedemption.ts — 16 tests
+- test/SukukOracleFunding.ts — 9 tests
+- test/SukukOracleReceiver.ts — 11 tests
 
-Test investor eligibility was confirmed on-chain.
+Coverage and limitations are documented in financial-security-evaluation.md.
+
+## Sepolia results and remaining work
+
+Completed:
+
+- Deployed and linked the shared token and lifecycle.
+- Confirmed investor eligibility and allocated 100 TSUK.
+- Funded a 0.001 Sepolia ETH distribution and claimed it through the frontend.
+- Demonstrated principal redemption on a separate short-maturity deployment.
+- Deployed a standalone oracle receiver and custom mock forwarder.
+- Verified manual mock report delivery and delivery of a CRE-generated payload.
+- Recorded gas usage and transaction timings for selected operations.
+- Compiled and simulated the optional CRE write mode without broadcasting.
 
 Remaining:
-- Configure the token-to-lifecycle link.
-- Allocate tokens to the test investor.
-- Deploy and configure the oracle receiver.
-- Demonstrate funded profit claims on Sepolia.
-- Demonstrate redemption using a separate short-maturity test token.
-- Record Sepolia gas usage and transaction timings.
-- Complete hosted CRE delivery if access becomes available.
 
-The shared token matures on January 1, 2027.
+- Measure the new Sepolia profit claim after owner funding.
+- Complete hosted CRE delivery if deployment access becomes available.
 
-Detailed deployment status is recorded in sepolia-status.md.
+Limitations:
+
+- The shared lifecycle has no configured oracle receiver.
+- Mock delivery does not verify Chainlink signatures.
+- Non-broadcast simulation does not prove on-chain receiver execution.
+- Frontend claim duration was not measured.
+- Sepolia measurements are single samples.
+- Shared-token redemption awaits January 1, 2027 maturity.
+  Successful redemption used a separate short-maturity deployment.
+
+Detailed evidence and deployment status are recorded in sepolia-status.md.
