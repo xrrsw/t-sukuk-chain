@@ -1,0 +1,9 @@
+{
+  "schedule": "*/30 * * * * *",
+  "apiUrl": "http://127.0.0.1:3001/api/distributions/DEMO-PERIOD-001",
+  "periodId": "DEMO-PERIOD-001",
+  "sukukId": "TSUK-2026-01",
+  "chainId": "11155111",
+  "receiver": "0x25a6640dD405518c725d01cfe182F63Ba2E3Ac2d",
+  "writeReport": true
+}

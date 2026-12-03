@@ -4,11 +4,18 @@ import {
   consensusIdenticalAggregation,
   handler,
   Runner,
+  EVMClient,
+  getNetwork,
+  hexToBase64,
+  bytesToHex,
+  TxStatus,
   type HTTPSendRequester,
   type Runtime,
 } from "@chainlink/cre-sdk";
 
 import { encodeProfitReport } from "./report.js";
+
+import { EVM_PB } from "@chainlink/cre-sdk/pb";
 
 export type Config = {
   schedule: string;
@@ -18,6 +25,7 @@ export type Config = {
   chainId: string;
   receiver: string;
   localObservedAt?: string;
+  writeReport?: boolean;
 };
 
 const fetchDistribution = (requester: HTTPSendRequester, config: Config, ): string => {
@@ -74,6 +82,40 @@ export const onCronTrigger = (runtime: Runtime<Config>): string => {
 
   runtime.log(`Validated mock distribution: ${result}`);
   runtime.log(`Encoded report payload: ${payload}`);
+
+  if (runtime.config.writeReport === true) {
+    if (runtime.config.chainId !== "11155111") {
+      throw new Error("CRE write mode currently supports Sepolia only.");
+    }
+    
+    const network = getNetwork({chainFamily: "evm", chainSelectorName: "ethereum-testnet-sepolia", isTestnet: true,});
+    
+    if (!network) {
+      throw new Error("Sepolia network configuration was not found.");
+    }
+    
+    const evmClient = new EVMClient(network.chainSelector.selector);
+    const report = runtime.report({encodedPayload: hexToBase64(payload), encoderName: "evm", signingAlgo: "ecdsa", hashingAlgo: "keccak256",}).result();
+    const response = evmClient.writeReport(runtime, {receiver: runtime.config.receiver, report, gasConfig: { gasLimit: "1000000", },}).result();
+    
+    runtime.log(`CRE write transaction status: ${response.txStatus}`);
+    
+    if (response.txHash?.length) {
+      runtime.log(`CRE write transaction hash: ${bytesToHex(response.txHash)}`);
+    }
+    
+    if (response.txStatus !== TxStatus.SUCCESS) {
+      throw new Error(response.errorMessage || "CRE write did not report transaction success.",);
+    }
+    
+    runtime.log(`CRE receiver execution status: ${response.receiverContractExecutionStatus}`,);
+    
+    if (response.receiverContractExecutionStatus === EVM_PB.ReceiverContractExecutionStatus.REVERTED) {
+      throw new Error("CRE receiver execution reverted.");
+    }
+
+    runtime.log("CRE write capability completed. Receiver storage must be verified separately.",);
+  }
 
   return payload;
 };

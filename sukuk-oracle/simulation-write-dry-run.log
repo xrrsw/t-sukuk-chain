@@ -1,0 +1,36 @@
+Initializing...
+Loading settings...
+! Using default private key for chain write simulation. To use your own key, set CRE_ETH_PRIVATE_KEY in your .env file or system environment.
+Checking RPC connectivity...
+Compiling workflow...
+✓ Workflow compiled
+✓ Simulation limits enabled
+  HTTP: req=120kb resp=250kb timeout=10s | ConfHTTP: req=125kb resp=500kb timeout=1m30s | Consensus obs=25kb | ChainWrite evm_report=50kb evm_gas=10000000 solana_report=265b solana_cu=300000 | WASM binary=100mb compressed=20mb
+  Binary hash: 1bdfce84291a76a9c46c5fbdf3f8cfa8c7a21d2293312e7b1fd419e10232150c
+  Config hash: a1ae2f8ee8e959f8d2822e124c473771559eed9b4097a4b7401ff17db26063f7
+2026-12-03T13:34:14Z [SIMULATION] Simulator Initialized
+
+2026-12-03T13:34:14Z [SIMULATION] Running trigger trigger=cron-trigger@1.0.0
+
+[?25l[?2004h[?1004h┃ Cron scheduler started. Press Enter to skip waiting...                        
+┃ Next                                                                          
+                                                                                
+
+enter submit[Dtime=2026-12-03T13:34:30.003+04:00 level=INFO msg="context canceled"
+[2K[?2004l[?25h[?1002l[?1003l[?1006l[?1004l2026-12-03T13:34:30Z [USER LOG] Validated mock distribution: {"periodId":"DEMO-PERIOD-001","sukukId":"TSUK-2026-01","totalProfitWei":"10000000000000000","currency":"TEST_ETH","fictional":true}
+2026-12-03T13:34:30Z [USER LOG] Encoded report payload: 0x0000000000000000000000000000000000000000000000000000000000aa36a700000000000000000000000025a6640dd405518c725d01cfe182f63ba2e3ac2dc30e5358b5056ffbb602ec963e4db5fc5ac165f66e07520168660cb8481d16ca05c6bba6741bae889e7c5dbda2a396e041fd6d850c3c46124f59c8e11f0d8ea8000000000000000000000000000000000000000000000000002386f26fc10000000000000000000000000000000000000000000000000000000000006b1137a6
+2026-12-03T13:34:30Z [USER LOG] CRE write transaction status: 2
+2026-12-03T13:34:30Z [USER LOG] CRE receiver execution status: 0
+2026-12-03T13:34:30Z [USER LOG] CRE write capability completed. Receiver storage must be verified separately.
+
+✓ Workflow Simulation Result:
+"0x0000000000000000000000000000000000000000000000000000000000aa36a700000000000000000000000025a6640dd405518c725d01cfe182f63ba2e3ac2dc30e5358b5056ffbb602ec963e4db5fc5ac165f66e07520168660cb8481d16ca05c6bba6741bae889e7c5dbda2a396e041fd6d850c3c46124f59c8e11f0d8ea8000000000000000000000000000000000000000000000000002386f26fc10000000000000000000000000000000000000000000000000000000000006b1137a6"
+
+2026-12-03T13:34:30Z [SIMULATION] Execution finished signal received
+2026-12-03T13:34:30Z [SIMULATION] Skipping WorkflowEngineV2
+
+╭──────────────────────────────────────────────────────╮
+│ Simulation complete! Ready to deploy your workflow?  │
+│                                                      │
+│ Run cre account access to request deployment access. │
+╰──────────────────────────────────────────────────────╯
