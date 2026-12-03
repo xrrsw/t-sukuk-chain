@@ -27,8 +27,7 @@ Deployment transaction details are stored in (deployments/sepolia-lifecycle.json
 - Approval used 128883 gas; total measured time: 16.700 seconds.
 - Redemption used 427653 gas; total measured time: 10.825 seconds.
 - These are single samples from the separate demo deployment.
-- Evidence: sepolia-redemption-result.json and
-  transactions-11155111.jsonl.
+- Evidence: sepolia-redemption-result.json and transactions-11155111.jsonl.
 - Standalone mock forwarder and oracle receiver deployed on Sepolia.
 - Local distribution API returned the expected fictional test data.
 - Shared token lifecycle link verified at Sepolia block 12256806.
@@ -42,6 +41,8 @@ Deployment transaction details are stored in (deployments/sepolia-lifecycle.json
 - Manually encoded mock report delivered to the standalone Sepolia receiver and verified at block 12258579.
 - Stored report fields and ProfitReportReceived event matched the payload.
 - Evidence: evaluation/sepolia-oracle-mock-result.json.
+- Targeted financial security suite passed: 55 Mocha tests, including four adversarial reentrancy tests.
+- Distribution #1 profit claim verified at block 12264572; 0.001 Sepolia ETH claimed with a total measured time of 6.186 seconds.
 
 ## Pending at the last check
 
@@ -50,6 +51,7 @@ Deployment transaction details are stored in (deployments/sepolia-lifecycle.json
 - Complete hosted Chainlink CRE delivery if access becomes available.
 
 Recheck on-chain status before updating these items.
+
 ## Maturity limitation
 
 The shared token matures on January 1, 2027, at 00:00 UTC (04:00 UAE time). Successful redemption on this token cannot be demonstrated before maturity.
@@ -68,7 +70,7 @@ without an oracle report. Such a demonstration must be labelled as owner-funded 
 
 ## CRE compilation and simulation
 
-Windows Application Control blocked the native Windows compiler Compilation and simulation subsequently succeeded inside Ubuntu WSL using Bun 1.4.5 and CRE CLI 1.42.0.
+Windows Application Control blocked the native Windows compiler. Compilation and simulation subsequently succeeded inside Ubuntu WSL using Bun 1.4.5 and CRE CLI 1.42.0.
 
 The workflow fetched and validated fictional distribution API data and generated an encoded report. Its unchanged payload was then delivered to the standalone Sepolia receiver through MockReportForwarder.
 
@@ -136,3 +138,24 @@ Evidence: sukuk-oracle/simulation-write-dry-run.log.
 - Single manually encoded mock report sample.
 - This test did not execute CRE or demonstrate live Chainlink delivery.
 - No distribution funds were sent; shared lifecycle configuration was unchanged.
+
+## Measured Sepolia profit claim
+
+- Period: SEPOLIA-CLAIM-EVALUATION-002
+- Distribution ID: 1
+- Claimed: 0.001 Sepolia ETH
+- Block: 12264572
+- Gas used: 278830
+- Fee: 1133722780 wei
+- Submission time: 1320 ms
+- Confirmation wait: 4866 ms
+- Total time: 6186 ms
+- Post-transaction storage verification: passed
+- Transaction hash: 0x4442934b070f20126873bc3cbf65b22ef588e5a0879aa2bff381225c55ae94f4
+
+Evidence:
+
+- evaluation/sepolia-claim-evaluation-result.json
+- evaluation/transactions-11155111.jsonl
+
+This is one owner-funded test sample. Timing excludes preflight checks, keystore entry, and frontend interaction. It does not demonstrate oracle delivery.

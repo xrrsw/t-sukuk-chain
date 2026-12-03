@@ -1,0 +1,13 @@
+{
+  "mode": "owner-funded-measured-claim",
+  "chainId": 11155111,
+  "lifecycle": "0xd1d1D626939AcC6C4b44b95c33C7334a2781d1C7",
+  "investor": "0x44Aa83616f1FB55BED9DE8d7122d544416479e20",
+  "periodName": "SEPOLIA-CLAIM-EVALUATION-002",
+  "distributionId": "1",
+  "claimedWei": "1000000000000000",
+  "transactionHash": "0x4442934b070f20126873bc3cbf65b22ef588e5a0879aa2bff381225c55ae94f4",
+  "blockNumber": 12264572,
+  "verified": true,
+  "recordedAt": "2026-12-03T18:14:25.620Z"
+}

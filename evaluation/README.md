@@ -52,6 +52,7 @@ A targeted local Hardhat run passed all 55 tests across:
 - test/SukukRedemption.ts — 16 tests
 - test/SukukOracleFunding.ts — 9 tests
 - test/SukukOracleReceiver.ts — 11 tests
+- test/SukukReentrancy.ts — 4 tests
 
 Coverage and limitations are documented in financial-security-evaluation.md.
 
@@ -62,6 +63,7 @@ Completed:
 - Deployed and linked the shared token and lifecycle.
 - Confirmed investor eligibility and allocated 100 TSUK.
 - Funded a 0.001 Sepolia ETH distribution and claimed it through the frontend.
+- Verified a second profit claim using the measurement script: distribution #1, 0.001 Sepolia ETH, 278,830 gas, and 6.186 seconds total.
 - Demonstrated principal redemption on a separate short-maturity deployment.
 - Deployed a standalone oracle receiver and custom mock forwarder.
 - Verified manual mock report delivery and delivery of a CRE-generated payload.
@@ -70,7 +72,6 @@ Completed:
 
 Remaining:
 
-- Measure the new Sepolia profit claim after owner funding.
 - Complete hosted CRE delivery if deployment access becomes available.
 
 Limitations:
@@ -79,8 +80,8 @@ Limitations:
 - Mock delivery does not verify Chainlink signatures.
 - Non-broadcast simulation does not prove on-chain receiver execution.
 - Frontend claim duration was not measured.
+- Script timing measures the transaction call through receipt confirmation, excluding preflight checks and keystore password entry.
 - Sepolia measurements are single samples.
-- Shared-token redemption awaits January 1, 2027 maturity.
-  Successful redemption used a separate short-maturity deployment.
+- Shared-token redemption awaits January 1, 2027 maturity. Successful redemption used a separate short-maturity deployment.
 
 Detailed evidence and deployment status are recorded in sepolia-status.md.
