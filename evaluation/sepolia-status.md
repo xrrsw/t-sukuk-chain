@@ -66,13 +66,30 @@ Live hosted CRE delivery has not been completed.
 The lifecycle currently has no configured oracle receiver. Until one is configured, its owner can create distributions
 without an oracle report. Such a demonstration must be labelled as owner-funded rather than oracle-backed.
 
-## Oracle simulation blocker
+## CRE compilation and simulation
 
-JavaScript bundling succeeded, but WASM compilation failed because Windows Application Control blocked javy.exe.
+Windows Application Control blocked the native Windows compiler Compilation and simulation subsequently succeeded inside Ubuntu WSL using Bun 1.4.5 and CRE CLI 1.42.0.
 
-The Sepolia-targeted CRE simulation did not complete. A separate manually encoded mock report was subsequently delivered and verified on Sepolia at block 12258579. This does not demonstrate live Chainlink delivery.
+The workflow fetched and validated fictional distribution API data and generated an encoded report. Its unchanged payload was then delivered to the standalone Sepolia receiver through MockReportForwarder.
 
-Earlier local simulation and mock delivery results are unaffected.
+This verifies local CRE execution followed by mock forwarding.
+
+Hosted Chainlink delivery remains pending deployment access.
+The shared lifecycle configuration remains unchanged.
+
+## CRE simulation payload delivery measurement
+
+- Period: DEMO-PERIOD-001.
+- Reported profit: 0.01 test ETH; no funds were transferred.
+- Confirmed at block 12262048.
+- Gas used: 359130.
+- Transaction fee: 10055640 wei.
+- Submission time: 1.057 seconds.
+- Confirmation wait: 3.497 seconds.
+- Total measured time: 4.554 seconds.
+- Single sample.
+- Evidence: evaluation/sepolia-cre-simulation-result.json
+  and sukuk-oracle/simulation-wsl.log.
 
 ## Shared-token distribution funding measurement
 
