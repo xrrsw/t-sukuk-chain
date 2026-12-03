@@ -28,6 +28,9 @@ type Deployed = {
 type EthereumProvider = {
   request: (args: { method: string; params?: unknown }) => Promise<unknown>;
   on: (event: string, handler: (...args: unknown[]) => void) => void;
+  removeListener?: (event: string, handler: (...args: unknown[]) => void) => void;
+  isMetaMask?: boolean;
+  providers?: EthereumProvider[];
 };
 
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -283,7 +286,39 @@ function setStatus(message: string, kind: "" | "ok" | "error" = "") {
 }
 
 function ethereum(): EthereumProvider | undefined {
-  return (window as Window & { ethereum?: EthereumProvider }).ethereum;
+  const injected = (window as Window & { ethereum?: EthereumProvider }).ethereum;
+  if (!injected) return undefined;
+  // Brave/other wallets often win window.ethereum while MetaMask stays on Sepolia.
+  const candidates = injected.providers?.length ? injected.providers : [injected];
+  return candidates.find((provider) => provider.isMetaMask) ?? candidates[0];
+}
+
+const SEPOLIA_CHAIN_ID_HEX = `0x${SEPOLIA_CHAIN_ID.toString(16)}`;
+
+async function readChainId(eth: EthereumProvider) {
+  return Number(await eth.request({ method: "eth_chainId" }));
+}
+
+async function switchToSepolia(eth: EthereumProvider) {
+  try {
+    await eth.request({
+      method: "wallet_switchEthereumChain",
+      params: [{ chainId: SEPOLIA_CHAIN_ID_HEX }],
+    });
+  } catch (error) {
+    const code = typeof error === "object" && error && "code" in error ? Number(error.code) : 0;
+    if (code !== 4902) throw error;
+    await eth.request({
+      method: "wallet_addEthereumChain",
+      params: [{
+        chainId: SEPOLIA_CHAIN_ID_HEX,
+        chainName: "Sepolia",
+        nativeCurrency: { name: "SepoliaETH", symbol: "ETH", decimals: 18 },
+        rpcUrls: ["https://ethereum-sepolia-rpc.publicnode.com"],
+        blockExplorerUrls: ["https://sepolia.etherscan.io"],
+      }],
+    });
+  }
 }
 
 function tokenReady() {
@@ -597,22 +632,51 @@ async function connect(requestAccess = false) {
 
   const eth = ethereum();
   if (!eth) {
-    setStatus("MetaMask was not found.", "error");
+    setStatus("MetaMask was not found. Disable other wallet extensions or make MetaMask the default.", "error");
     return;
   }
 
-  setStatus("Checking MetaMask network…");
+  setStatus(eth.isMetaMask ? "Checking MetaMask network…" : "Checking wallet network…");
   try {
-    const chainId = Number(await eth.request({ method: "eth_chainId" }));
+    const accounts = await eth.request({
+      method: requestAccess ? "eth_requestAccounts" : "eth_accounts",
+    }) as string[];
     if (connection !== connectionId) return;
-    if (chainId !== SEPOLIA_CHAIN_ID && chainId !== 31337) {
-      setStatus("Switch MetaMask to Sepolia (11155111) or Hardhat Local (31337).", "error");
+    if (!accounts[0]) {
+      setStatus("Connect MetaMask to read the registry.");
       return;
+    }
+
+    let chainId = await readChainId(eth);
+    if (connection !== connectionId) return;
+
+    // If the page was left on Hardhat but no local deploy exists, move MetaMask to Sepolia.
+    if (chainId === 31337) {
+      const local = await loadLocalDeployment();
+      if (local.registry.address === ZERO) {
+        setStatus("No local deploy found. Switching MetaMask to Sepolia…");
+        await switchToSepolia(eth);
+        chainId = await readChainId(eth);
+        if (connection !== connectionId) return;
+      }
+    }
+
+    if (chainId !== SEPOLIA_CHAIN_ID && chainId !== 31337) {
+      if (requestAccess) {
+        setStatus("Unsupported network. Switching MetaMask to Sepolia…");
+        await switchToSepolia(eth);
+        chainId = await readChainId(eth);
+        if (connection !== connectionId) return;
+      }
+      if (chainId !== SEPOLIA_CHAIN_ID && chainId !== 31337) {
+        setStatus("Switch MetaMask to Sepolia (11155111) or Hardhat Local (31337).", "error");
+        return;
+      }
     }
 
     const sepolia = chainId === SEPOLIA_CHAIN_ID;
     const deployment = sepolia
-      ? { ...emptyDeployment(), chainId, rpcUrl: "", registry: sepoliaRegistry, token: sepoliaToken,  lifecycle: sepoliaLifecycle,}
+      ? { ...emptyDeployment(), chainId, rpcUrl: "", registry: sepoliaRegistry, token: sepoliaToken, lifecycle: sepoliaLifecycle }
       : await loadLocalDeployment();
     if (connection !== connectionId) return;
     applyDeployment(deployment);
@@ -622,23 +686,24 @@ async function connect(requestAccess = false) {
       return;
     }
 
-    const accounts = await eth.request({ method: requestAccess ? "eth_requestAccounts" : "eth_accounts" }) as string[];
-    if (connection !== connectionId) return;
-    if (!accounts[0]) {
-      setStatus("Connect MetaMask to read the registry.");
-      return;
-    }
-
     const selectedProvider = new BrowserProvider(eth);
     if ((await selectedProvider.getNetwork()).chainId !== BigInt(chainId) || connection !== connectionId) return;
     provider = selectedProvider;
     account = accounts[0];
     $("account").textContent = account;
     await refresh();
-    if (connection === connectionId) setStatus("Wallet connected.", "ok");
-  } catch {
     if (connection === connectionId) {
-      setStatus("Could not connect or read the registry. Check the MetaMask network and reconnect.", "error");
+      setStatus(
+        sepolia
+          ? "Wallet connected on Sepolia."
+          : "Wallet connected on Hardhat Local.",
+        "ok",
+      );
+    }
+  } catch (error) {
+    if (connection === connectionId) {
+      const message = error instanceof Error ? error.message : "Could not connect or read the registry.";
+      setStatus(`${message} Check MetaMask is the active wallet and on Sepolia.`, "error");
     }
   }
 }
