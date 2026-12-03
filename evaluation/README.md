@@ -52,6 +52,7 @@ A targeted local Hardhat run passed all 55 tests across:
 - test/SukukRedemption.ts — 16 tests
 - test/SukukOracleFunding.ts — 9 tests
 - test/SukukOracleReceiver.ts — 11 tests
+- test/SukukReentrancy.ts — 4 tests
 
 Coverage and limitations are documented in financial-security-evaluation.md.
 
