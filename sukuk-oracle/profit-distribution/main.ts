@@ -15,6 +15,8 @@ import {
 
 import { encodeProfitReport } from "./report.js";
 
+import { EVM_PB } from "@chainlink/cre-sdk/pb";
+
 export type Config = {
   schedule: string;
   apiUrl: string;
@@ -106,9 +108,15 @@ export const onCronTrigger = (runtime: Runtime<Config>): string => {
       throw new Error(response.errorMessage || "CRE write did not report transaction success.",);
     }
     
+    runtime.log(`CRE receiver execution status: ${response.receiverContractExecutionStatus}`,);
+    
+    if (response.receiverContractExecutionStatus === EVM_PB.ReceiverContractExecutionStatus.REVERTED) {
+      throw new Error("CRE receiver execution reverted.");
+    }
+
     runtime.log("CRE write capability completed. Receiver storage must be verified separately.",);
   }
-  
+
   return payload;
 };
 
