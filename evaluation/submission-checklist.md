@@ -3,7 +3,7 @@
 ## Verified implementation
 
 - [x] Financial lifecycle contracts and frontend integration.
-- [x] 89 local contract tests passed.
+- [x] Earlier full contract-suite run: 89 tests passed.
 - [x] Frontend production build passed.
 - [x] Shared Sepolia lifecycle linked to the token.
 - [x] Approved investor received 100 TSUK.
@@ -13,8 +13,7 @@
 - [x] CRE workflow compiled and simulated in Ubuntu WSL.
 - [x] CRE-generated payload delivered through a custom mock forwarder.
 - [x] Optional CRE write mode passed a non-broadcast simulation.
-- [x] Targeted financial lifecycle security evaluation: 51 tests passed across profit distribution, redemption, oracle funding, and oracle receiver tests.
-
+- [x] Targeted financial lifecycle security evaluation: 55 tests passed across five files covering profit distribution, redemption, oracle funding, oracle receiver validation, and reentrancy protection.
 ## Limitations to disclose
 
 - Hosted CRE deployment access remains unavailable.

@@ -46,7 +46,7 @@ Preserve the existing dataset when collecting a new experiment.
 
 ## Financial security tests
 
-A targeted local Hardhat run passed all 51 tests across:
+A targeted local Hardhat run passed all 55 tests across:
 
 - test/SukukLifecycle.ts — 15 tests
 - test/SukukRedemption.ts — 16 tests
