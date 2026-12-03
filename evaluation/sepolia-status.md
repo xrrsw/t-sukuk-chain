@@ -91,6 +91,19 @@ The shared lifecycle configuration remains unchanged.
 - Evidence: evaluation/sepolia-cre-simulation-result.json
   and sukuk-oracle/simulation-wsl.log.
 
+## CRE write capability dry run
+
+An optional writeReport mode was added to the CRE workflow.
+TypeScript checking and WASM compilation passed.
+
+A simulation with writeReport enabled completed successfully, exercising runtime.report() and EVMClient.writeReport().
+
+The simulation ran without --broadcast. No Sepolia transaction was submitted, and receiver execution or storage changes were not verified by this test.
+
+The existing receiver trusts our custom MockReportForwarder, not the forwarder used by CRE. This test configuration is for dry-run evaluation only, not hosted deployment.
+
+Evidence: sukuk-oracle/simulation-write-dry-run.log.
+
 ## Shared-token distribution funding measurement
 
 - Profit funded: 0.001 Sepolia ETH.
