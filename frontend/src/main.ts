@@ -30,7 +30,13 @@ type EthereumProvider = {
   on: (event: string, handler: (...args: unknown[]) => void) => void;
   removeListener?: (event: string, handler: (...args: unknown[]) => void) => void;
   isMetaMask?: boolean;
+  isBraveWallet?: boolean;
   providers?: EthereumProvider[];
+};
+
+type Eip6963ProviderDetail = {
+  info: { name: string; rdns: string };
+  provider: EthereumProvider;
 };
 
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -285,18 +291,67 @@ function setStatus(message: string, kind: "" | "ok" | "error" = "") {
   statusEl.textContent = message;
 }
 
-function ethereum(): EthereumProvider | undefined {
+function discoverMetaMaskProvider(): Promise<EthereumProvider | undefined> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (provider?: EthereumProvider) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener("eip6963:announceProvider", onAnnounce as EventListener);
+      resolve(provider);
+    };
+
+    const onAnnounce = (event: Event) => {
+      const detail = (event as CustomEvent<Eip6963ProviderDetail>).detail;
+      const rdns = detail?.info?.rdns?.toLowerCase() ?? "";
+      const name = detail?.info?.name?.toLowerCase() ?? "";
+      if (rdns.includes("io.metamask") || (name.includes("metamask") && !name.includes("brave"))) {
+        finish(detail.provider);
+      }
+    };
+
+    window.addEventListener("eip6963:announceProvider", onAnnounce as EventListener);
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    window.setTimeout(() => finish(undefined), 250);
+  });
+}
+
+function injectedWalletFallback(): EthereumProvider | undefined {
   const injected = (window as Window & { ethereum?: EthereumProvider }).ethereum;
   if (!injected) return undefined;
-  // Brave/other wallets often win window.ethereum while MetaMask stays on Sepolia.
+  // Brave sets isMetaMask=true, which stole the previous provider pick.
   const candidates = injected.providers?.length ? injected.providers : [injected];
-  return candidates.find((provider) => provider.isMetaMask) ?? candidates[0];
+  return (
+    candidates.find((provider) => provider.isMetaMask && !provider.isBraveWallet) ??
+    candidates.find((provider) => !provider.isBraveWallet) ??
+    candidates[0]
+  );
+}
+
+async function ethereum(): Promise<EthereumProvider | undefined> {
+  return (await discoverMetaMaskProvider()) ?? injectedWalletFallback();
 }
 
 const SEPOLIA_CHAIN_ID_HEX = `0x${SEPOLIA_CHAIN_ID.toString(16)}`;
 
 async function readChainId(eth: EthereumProvider) {
   return Number(await eth.request({ method: "eth_chainId" }));
+}
+
+async function hardhatNodeReachable() {
+  try {
+    const response = await fetch("http://127.0.0.1:8545", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+      signal: AbortSignal.timeout(800),
+    });
+    if (!response.ok) return false;
+    const payload = (await response.json()) as { result?: string };
+    return payload.result === "0x7a69";
+  } catch {
+    return false;
+  }
 }
 
 async function switchToSepolia(eth: EthereumProvider) {
@@ -630,13 +685,13 @@ async function connect(requestAccess = false) {
   $<HTMLButtonElement>("lookup-investor").disabled = true;
   approvalStatus("");
 
-  const eth = ethereum();
+  const eth = await ethereum();
   if (!eth) {
-    setStatus("MetaMask was not found. Disable other wallet extensions or make MetaMask the default.", "error");
+    setStatus("MetaMask was not found. In Brave, allow MetaMask for this site or disable Brave Wallet.", "error");
     return;
   }
 
-  setStatus(eth.isMetaMask ? "Checking MetaMask network…" : "Checking wallet network…");
+  setStatus("Connecting MetaMask…");
   try {
     const accounts = await eth.request({
       method: requestAccess ? "eth_requestAccounts" : "eth_accounts",
@@ -650,28 +705,23 @@ async function connect(requestAccess = false) {
     let chainId = await readChainId(eth);
     if (connection !== connectionId) return;
 
-    // If the page was left on Hardhat but no local deploy exists, move MetaMask to Sepolia.
-    if (chainId === 31337) {
-      const local = await loadLocalDeployment();
-      if (local.registry.address === ZERO) {
-        setStatus("No local deploy found. Switching MetaMask to Sepolia…");
-        await switchToSepolia(eth);
-        chainId = await readChainId(eth);
-        if (connection !== connectionId) return;
-      }
+    const hardhatLive = chainId === 31337 && await hardhatNodeReachable();
+    // Connect button always prefers Sepolia. A stale local contracts.json must not trap the UI on Hardhat.
+    if (requestAccess && chainId !== SEPOLIA_CHAIN_ID) {
+      setStatus("Switching MetaMask to Sepolia…");
+      await switchToSepolia(eth);
+      chainId = await readChainId(eth);
+      if (connection !== connectionId) return;
+    } else if (chainId === 31337 && !hardhatLive) {
+      setStatus("Hardhat node is not running. Switching MetaMask to Sepolia…");
+      await switchToSepolia(eth);
+      chainId = await readChainId(eth);
+      if (connection !== connectionId) return;
     }
 
     if (chainId !== SEPOLIA_CHAIN_ID && chainId !== 31337) {
-      if (requestAccess) {
-        setStatus("Unsupported network. Switching MetaMask to Sepolia…");
-        await switchToSepolia(eth);
-        chainId = await readChainId(eth);
-        if (connection !== connectionId) return;
-      }
-      if (chainId !== SEPOLIA_CHAIN_ID && chainId !== 31337) {
-        setStatus("Switch MetaMask to Sepolia (11155111) or Hardhat Local (31337).", "error");
-        return;
-      }
+      setStatus("Switch MetaMask to Sepolia (11155111) or Hardhat Local (31337).", "error");
+      return;
     }
 
     const sepolia = chainId === SEPOLIA_CHAIN_ID;
@@ -703,7 +753,7 @@ async function connect(requestAccess = false) {
   } catch (error) {
     if (connection === connectionId) {
       const message = error instanceof Error ? error.message : "Could not connect or read the registry.";
-      setStatus(`${message} Check MetaMask is the active wallet and on Sepolia.`, "error");
+      setStatus(`${message} In Brave: set MetaMask as the site wallet, then reconnect.`, "error");
     }
   }
 }
@@ -1280,7 +1330,7 @@ async function allocate() {
 }
 
 async function watchAsset() {
-  const eth = ethereum();
+  const eth = await ethereum();
   if (!eth || !tokenReady()) {
     setStatus("Deploy contracts and connect MetaMask first.", "error");
     return;
@@ -1338,8 +1388,9 @@ $("refresh-profits").addEventListener("click", () => { void refreshLifecycle(); 
 $("preview-redemption").addEventListener("click", () => { void previewPrincipal(); });
 $("redeem-tokens").addEventListener("click", () => { void redeemTokens(); });
 
-const eth = ethereum();
-eth?.on("accountsChanged", () => void connect());
-eth?.on("chainChanged", () => void connect());
-
-void connect();
+void (async () => {
+  const eth = await ethereum();
+  eth?.on("accountsChanged", () => void connect());
+  eth?.on("chainChanged", () => void connect());
+  void connect();
+})();
