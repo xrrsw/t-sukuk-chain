@@ -60,38 +60,35 @@ const emptyDeployment = (): Deployed => ({
 
 let contracts: Deployed = emptyDeployment();
 let provider: BrowserProvider | undefined;
+let injectedWallet: EthereumProvider | undefined;
 let account = "";
 let connectionId = 0;
 let isTokenIssuer = false;
 let isApprovedInvestor = false;
 let isRegistryAdmin = false;
 
-type WalletRole = "Issuer" | "Approved Investor" | "Unapproved Investor";
+const roleDescriptions = {
+  Issuer: "Allocate TSUK to approved investors.",
+  "Registry Administrator": "Look up investor records, upload documents, and approve or revoke eligibility.",
+  "Lifecycle Owner": "Create profit distributions and fund the principal reserve.",
+  "Approved Investor": "View your portfolio, transfer tokens, claim profits, and redeem at maturity.",
+  "Unapproved Investor": "Transfers and claims stay locked until the registry owner approves this wallet.",
+};
 
-function currentRole(): WalletRole {
-  if (isTokenIssuer) return "Issuer";
-  if (isApprovedInvestor) return "Approved Investor";
-  return "Unapproved Investor";
-}
+type WalletRole = keyof typeof roleDescriptions;
 
-function setRoleUi(role: WalletRole | "Role unknown") {
-  const pill = $("role-pill");
-  pill.textContent = role;
-  pill.dataset.role = role === "Role unknown" ? "" : role;
-  const summary = $("role-summary");
-  if (role === "Issuer") {
-    summary.textContent = isRegistryAdmin
-      ? "Issuer wallet. Allocation and lifecycle funding are available. You also have registry admin access."
-      : "Issuer wallet. Allocation and lifecycle funding are available.";
-  } else if (role === "Approved Investor") {
-    summary.textContent = "Approved investor. Portfolio, transfers, profit claims, and maturity redemption are available.";
-  } else if (role === "Unapproved Investor") {
-    summary.textContent = isRegistryAdmin
-      ? "Unapproved for token transfers. Registry admin tools are available below."
-      : "Unapproved investor. Transfers and claims stay locked until the registry owner approves this wallet.";
-  } else {
-    summary.textContent = "Connect a wallet to load your role-specific actions.";
-  }
+function setRoleUi(roles: WalletRole[] = []) {
+  const labels = roles.length ? roles : ["Role unknown"];
+  const pills = labels.map((role) => {
+    const pill = document.createElement("span");
+    pill.className = "pill";
+    pill.dataset.role = role;
+    pill.textContent = role;
+    return pill;
+  });
+  $("session-pills").replaceChildren($("network-pill"), ...pills);
+  $("role-summary").textContent = roles.map((role) => roleDescriptions[role]).join(" ") ||
+    "Connect a wallet to load your role-specific actions.";
 }
 
 function applyRolePanels() {
@@ -100,6 +97,8 @@ function applyRolePanels() {
   $("investor-panel").hidden = !(tokenOk && (isApprovedInvestor || isTokenIssuer));
   $("transfer-card").hidden = !isApprovedInvestor;
   $("token-grid").hidden = !tokenOk;
+  $("registry-title").textContent = isRegistryAdmin ? "Investor management" : "Investor eligibility review";
+  $("admin-controls").hidden = !isRegistryAdmin;
 }
 
 app.innerHTML = `
@@ -118,9 +117,9 @@ app.innerHTML = `
     <p class="status" id="status"></p>
 
     <div class="card" id="session-card">
-      <div class="session-pills">
+      <div class="session-pills" id="session-pills">
         <span class="pill" id="network-pill">Network not connected</span>
-        <span class="pill" id="role-pill">Role unknown</span>
+        <span class="pill">Role unknown</span>
       </div>
       <div class="kv" style="margin-top: 16px">
         <div>Connected</div><div class="mono" id="account">—</div>
@@ -178,7 +177,7 @@ app.innerHTML = `
     </div>
 
     <section class="card" id="registry-card">
-      <h2>Investor eligibility review</h2>
+      <h2 id="registry-title">Investor eligibility review</h2>
       <p id="registry-access">Connect MetaMask to check registry access.</p>
 
       <label for="kyc-wallet">Investor wallet address</label>
@@ -245,7 +244,7 @@ app.innerHTML = `
       </div>
 
       <div id="lifecycle-admin" hidden>
-        <h3>Issuer: create a profit distribution</h3>
+        <h3>Create a profit distribution</h3>
 
         <button id="load-mock-profits" type="button" class="secondary">
           Load mock distribution data
@@ -261,7 +260,7 @@ app.innerHTML = `
           Fund and create distribution
         </button>
 
-        <h3>Issuer: fund principal</h3>
+        <h3>Fund principal</h3>
         <label for="principal-amount">Amount in test ETH</label>
         <input id="principal-amount" placeholder="1" />
 
@@ -531,11 +530,8 @@ async function claimDistributionProfit(distributionId: bigint, button: HTMLButto
   }
 }
 
-async function refreshLifecycle() {
+async function refreshLifecycleDetails(lifecycle: Contract | undefined, wallet: BrowserProvider, isLifecycleOwner: boolean) {
   const connection = connectionId;
-  const wallet = provider;
-  const investor = account;
-
   $("lifecycle-card").hidden = true;
   $("lifecycle-admin").hidden = true;
   $("investor-lifecycle").hidden = true;
@@ -546,24 +542,23 @@ async function refreshLifecycle() {
   $<HTMLButtonElement>("preview-redemption").disabled = true;
   $<HTMLInputElement>("redeem-amount").disabled = true;
 
-  if (!wallet || !investor || !lifecycleReady()) return;
+  if (!lifecycle) return;
+
+  $("lifecycle-card").hidden = !(isApprovedInvestor || isLifecycleOwner);
+  $("lifecycle-admin").hidden = !isLifecycleOwner;
 
   try {
-    const lifecycle = getLifecycle(wallet);
     const token = getToken(wallet);
 
-    const [owner, maturity, reserve, count, block] = await Promise.all([
-      lifecycle.owner(),
+    const [maturity, reserve, block] = await Promise.all([
       token.maturityAt(),
       lifecycle.principalReserve(),
-      lifecycle.distributionCount(),
       wallet.send("eth_getBlockByNumber", ["latest", false]),
     ]);
 
     if (connection !== connectionId) return;
 
     const matured = block != null && BigInt(block.timestamp) >= BigInt(maturity);
-    const isLifecycleOwner = investor.toLowerCase() === String(owner).toLowerCase();
     const showInvestorLifecycle = isApprovedInvestor;
 
     const redeemButton = $<HTMLButtonElement>("redeem-tokens");
@@ -578,12 +573,9 @@ async function refreshLifecycle() {
         ? "Maturity reached. Redemption requires eligible tokens and sufficient principal funding."
         : `Redemption is disabled until maturity (${new Date(Number(maturity) * 1000).toLocaleString()}). Preview stays available; reconnect after maturity to enable redeem.`;
 
-    $("lifecycle-card").hidden = !(showInvestorLifecycle || isLifecycleOwner);
     $("investor-lifecycle").hidden = !showInvestorLifecycle;
-    $("lifecycle-address").textContent = contracts.lifecycle!.address;
     $("maturity-date").textContent = new Date(Number(maturity) * 1000).toLocaleString();
     $("principal-reserve").textContent = `${formatUnits(reserve, 18)} test ETH`;
-    $("lifecycle-admin").hidden = !isLifecycleOwner;
     if (showInvestorLifecycle) {
       await renderProfitClaims();
     } else {
@@ -603,57 +595,74 @@ async function refreshLifecycle() {
 
 async function refresh() {
   const connection = connectionId;
-  if (!provider || !account) {
-    return;
-  }
+  const wallet = provider;
+  const investor = account;
+  if (!wallet || !investor) return;
 
-  const registry = getRegistry(provider);
-  const [owner, eligible] = await Promise.all([
+  const registry = getRegistry(wallet);
+  const token = tokenReady() ? getToken(wallet) : undefined;
+  const lifecycle = lifecycleReady() ? getLifecycle(wallet) : undefined;
+  const ownershipReads = await Promise.allSettled([
     registry.owner(),
-    registry.isEligible(account),
+    token?.owner(),
+    lifecycle?.owner(),
+    registry.isEligible(investor),
   ]);
   if (connection !== connectionId) return;
 
-  isApprovedInvestor = Boolean(eligible);
-  isRegistryAdmin = account.toLowerCase() === String(owner).toLowerCase();
-  $("eligible").textContent = eligible ? "Yes" : "No";
-  $("registry-owner").textContent = String(owner);
+  const [registryOwner, tokenOwner, lifecycleOwner, eligible] = ownershipReads;
+  const ownsContract = (result: PromiseSettledResult<unknown>) =>
+    result.status === "fulfilled" && String(result.value).toLowerCase() === investor.toLowerCase();
+  isRegistryAdmin = ownsContract(registryOwner);
+  isTokenIssuer = ownsContract(tokenOwner);
+  const isLifecycleOwner = ownsContract(lifecycleOwner);
+  isApprovedInvestor = eligible.status === "fulfilled" && Boolean(eligible.value);
+
+  $("eligible").textContent = eligible.status === "fulfilled" ? (isApprovedInvestor ? "Yes" : "No") : "—";
+  $("registry-owner").textContent = registryOwner.status === "fulfilled" ? String(registryOwner.value) : "—";
   $("registry-access").textContent = isRegistryAdmin
     ? "Connected as registry administrator."
-    : "Read-only access. Connect the registry owner's wallet to manage eligibility.";
-  $("admin-controls").hidden = !isRegistryAdmin;
-  $<HTMLButtonElement>("lookup-investor").disabled = false;
+    : registryOwner.status === "fulfilled"
+      ? "Read-only access. Connect the registry owner's wallet to manage eligibility."
+      : "Could not check registry ownership.";
+  $<HTMLButtonElement>("lookup-investor").disabled = registryOwner.status === "rejected" && eligible.status === "rejected";
 
-  if (!tokenReady()) {
-    isTokenIssuer = false;
-    setRoleUi(currentRole());
-    applyRolePanels();
-    await refreshLifecycle();
-    return;
-  }
+  const readError = ownershipReads.find((result) => result.status === "rejected");
+  const roles: WalletRole[] = [];
+  if (isTokenIssuer) roles.push("Issuer");
+  if (isRegistryAdmin) roles.push("Registry Administrator");
+  if (isLifecycleOwner) roles.push("Lifecycle Owner");
+  if (isApprovedInvestor) roles.push("Approved Investor");
+  if (!roles.length && !readError) roles.push("Unapproved Investor");
+  setRoleUi(roles);
+  applyRolePanels();
 
-  const token = getToken(provider);
-  const [tokenOwner, name, symbol, sukukId, rawBalance, totalSupply, cap] = await Promise.all([
-    token.owner(),
+  await Promise.all([
+    refreshTokenDetails(token, investor),
+    refreshLifecycleDetails(lifecycle, wallet, isLifecycleOwner),
+  ]);
+  if (connection === connectionId && readError) throw readError.reason;
+}
+
+async function refreshTokenDetails(token: Contract | undefined, investor: string) {
+  if (!token) return;
+
+  const connection = connectionId;
+  const [name, symbol, sukukId, rawBalance, totalSupply, cap] = await Promise.all([
     token.name(),
     token.symbol(),
     token.sukukId(),
-    token.balanceOf(account),
+    token.balanceOf(investor),
     token.totalSupply(),
     token.issuanceCap(),
   ]);
   if (connection !== connectionId) return;
-
-  isTokenIssuer = account.toLowerCase() === String(tokenOwner).toLowerCase();
-  setRoleUi(currentRole());
-  applyRolePanels();
 
   $("token-name").textContent = String(name);
   $("token-symbol").textContent = String(symbol);
   $("sukuk-id").textContent = String(sukukId);
   $("balance").textContent = `${formatUnits(rawBalance, 18)} ${symbol}`;
   $("supply").textContent = `${formatUnits(totalSupply, 18)} / ${formatUnits(cap, 18)}`;
-  await refreshLifecycle();
 }
 
 async function connect(requestAccess = false) {
@@ -667,14 +676,11 @@ async function connect(requestAccess = false) {
   for (const id of [
     "account", "registry-owner", "eligible", "token-name", "token-symbol", "sukuk-id",
     "balance", "supply", "kyc-eligible", "kyc-hash", "kyc-cid", "kyc-tx", "kyc-approved-at",
-    "lifecycle-address",
+    "lifecycle-address", "maturity-date", "principal-reserve",
   ]) $(id).textContent = "—";
   $("registry-access").textContent = "Connect MetaMask to check registry access.";
   $("network-pill").textContent = "Network not connected";
-  setRoleUi("Role unknown");
-  $("admin-controls").hidden = true;
-  $("issuer-panel").hidden = true;
-  $("investor-panel").hidden = true;
+  setRoleUi();
   $("investor-record").hidden = true;
   $("lifecycle-card").hidden = true;
   $("lifecycle-admin").hidden = true;
@@ -685,10 +691,16 @@ async function connect(requestAccess = false) {
   $<HTMLButtonElement>("lookup-investor").disabled = true;
   approvalStatus("");
 
-  const eth = await ethereum();
+  const eth = injectedWallet ?? await ethereum();
+  if (connection !== connectionId) return;
   if (!eth) {
     setStatus("MetaMask was not found. In Brave, allow MetaMask for this site or disable Brave Wallet.", "error");
     return;
+  }
+  if (!injectedWallet) {
+    injectedWallet = eth;
+    eth.on("accountsChanged", () => void connect());
+    eth.on("chainChanged", () => void connect());
   }
 
   setStatus("Connecting MetaMask…");
@@ -706,6 +718,7 @@ async function connect(requestAccess = false) {
     if (connection !== connectionId) return;
 
     const hardhatLive = chainId === 31337 && await hardhatNodeReachable();
+    if (connection !== connectionId) return;
     // Connect button always prefers Sepolia. A stale local contracts.json must not trap the UI on Hardhat.
     if (requestAccess && chainId !== SEPOLIA_CHAIN_ID) {
       setStatus("Switching MetaMask to Sepolia…");
@@ -866,7 +879,7 @@ async function createProfitDistribution() {
     confirmed = true;
 
     if (connection !== connectionId) return;
-    await refreshLifecycle();
+    await refresh();
     lifecycleStatus("Profit distribution created and funded.", "ok");
   } catch (error) {
     if (connection === connectionId) {
@@ -1069,7 +1082,7 @@ async function fundPrincipalReserve() {
     await tx.wait();
 
     if (connection !== connectionId) return;
-    await refreshLifecycle();
+    await refresh();
     lifecycleStatus("Principal funding confirmed.", "ok");
   } catch (error) {
     if (connection === connectionId) {
@@ -1384,13 +1397,15 @@ $("watch").addEventListener("click", () => {
 $("fund-principal").addEventListener("click", () => { void fundPrincipalReserve(); });
 $("load-mock-profits").addEventListener("click", () => { void loadMockDistribution(); });
 $("create-profit").addEventListener("click", () => { void createProfitDistribution(); });
-$("refresh-profits").addEventListener("click", () => { void refreshLifecycle(); });
+$("refresh-profits").addEventListener("click", () => {
+  const connection = connectionId;
+  void refresh().catch((error: unknown) => {
+    if (connection === connectionId) {
+      lifecycleStatus(error instanceof Error ? error.message : "Could not refresh distributions.", "error");
+    }
+  });
+});
 $("preview-redemption").addEventListener("click", () => { void previewPrincipal(); });
 $("redeem-tokens").addEventListener("click", () => { void redeemTokens(); });
 
-void (async () => {
-  const eth = await ethereum();
-  eth?.on("accountsChanged", () => void connect());
-  eth?.on("chainChanged", () => void connect());
-  void connect();
-})();
+void connect();
